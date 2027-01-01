@@ -1,0 +1,33 @@
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #050706;
+  color: #d6e2b8;
+  font-family: monospace;
+}
+
+#stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#view,
+#hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#view {
+  image-rendering: pixelated;
+}
+
+#hud {
+  pointer-events: none;
+}

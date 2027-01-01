@@ -22,9 +22,9 @@ export class Camera {
   }
 
   followTopDown(focus, dt, opts = {}) {
-    const height = opts.height ?? 13.5;
-    const back = opts.back ?? 9.5;
-    const lookY = opts.lookY ?? 0.8;
+    const height = opts.height ?? 10.2;
+    const back = opts.back ?? 7.4;
+    const lookY = opts.lookY ?? 1.0;
     const lag = opts.lag ?? 8;
     Vec3.set(this._desiredPos, focus[0], focus[1] + height, focus[2] + back);
     Vec3.set(this._desiredTarget, focus[0], focus[1] + lookY, focus[2]);
@@ -34,9 +34,9 @@ export class Camera {
   }
 
   snapFollow(focus, opts = {}) {
-    const height = opts.height ?? 13.5;
-    const back = opts.back ?? 9.5;
-    const lookY = opts.lookY ?? 0.8;
+    const height = opts.height ?? 10.2;
+    const back = opts.back ?? 7.4;
+    const lookY = opts.lookY ?? 1.0;
     Vec3.set(this.position, focus[0], focus[1] + height, focus[2] + back);
     Vec3.set(this.target, focus[0], focus[1] + lookY, focus[2]);
   }
