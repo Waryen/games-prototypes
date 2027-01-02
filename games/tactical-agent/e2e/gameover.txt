@@ -1,0 +1,5 @@
+skip_briefing
+frames 2
+damage 200
+frames 2
+assert_mode continue

@@ -1,0 +1,15 @@
+# Dismiss the codec briefing with Enter.
+frames 4
+assert_mode briefing
+key enter
+key enter
+key enter
+key enter
+key enter
+key enter
+key enter
+key enter
+key enter
+key enter
+frames 4
+assert_mode play

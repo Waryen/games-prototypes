@@ -1,0 +1,56 @@
+name: build
+
+on:
+  push:
+    branches: [master]
+    tags: ["tactical-agent-v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build and runtime deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxkbcommon-dev xvfb
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+      - name: Build
+        run: cmake --build build -j$(nproc)
+      - name: End-to-end tests
+        run: xvfb-run -a ctest --test-dir build --output-on-failure
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release -j
+      - name: Package zip
+        shell: bash
+        run: |
+          mkdir -p dist/tactical-agent
+          EXE=$(find build -name 'tactical-agent.exe' | head -n 1)
+          test -n "$EXE"
+          cp "$EXE" dist/tactical-agent/
+          cp games/tactical-agent/README.md dist/tactical-agent/README.txt
+          cd dist
+          powershell Compress-Archive -Path tactical-agent -DestinationPath tactical-agent-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tactical-agent-windows-x64
+          path: dist/tactical-agent-windows-x64.zip
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/tactical-agent-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/tactical-agent-windows-x64.zip
+          generate_release_notes: true

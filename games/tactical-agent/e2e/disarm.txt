@@ -1,0 +1,5 @@
+skip_briefing
+neutralize
+teleport_bomb
+hold e 200
+assert_mode won

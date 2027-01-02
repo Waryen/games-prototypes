@@ -1,0 +1,6 @@
+skip_briefing
+frames 2
+assert_ammo 12
+key space
+frames 4
+assert_ammo 11

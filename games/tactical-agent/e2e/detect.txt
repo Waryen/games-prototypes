@@ -1,0 +1,8 @@
+skip_briefing
+frames 2
+# Warehouse guard stands at cell (12,3) -> (25, 7). Face +Z and put the player in the cone.
+set_guard warehouse 25 7 0
+freeze_guard warehouse
+set_player 25 10.2 3.14159
+frames 90
+assert_guard_sees warehouse
