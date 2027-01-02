@@ -13,7 +13,7 @@ Prototypes de jeux et le moteur 3D qu'ils partagent, écrits en C++17 avec [rayl
 
 ## Jouer
 
-Télécharger `tactical-agent-windows-x64.zip` depuis les [Releases](https://github.com/Waryen/games-prototypes/releases), décompresser, lancer `tactical-agent.exe`. Chaque exécution du workflow `build` produit aussi ce zip en artefact.
+Télécharger `tactical-agent-windows-x64.zip` depuis les [Releases](https://github.com/Waryen/games-prototypes/releases) (version 0.4.0 ou plus récente, `v0.4.0-preview` tant que la branche n'est pas fusionnée), décompresser, lancer `tactical-agent.exe`. Chaque exécution du workflow `build` produit aussi ce zip en artefact.
 
 ## Compiler
 

@@ -88,21 +88,27 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: tactical-agent-windows-x64
-      # master publishes the release of the current VERSION once. Other branches keep a
-      # single pre-release up to date, until master publishes the final one.
+      # master publishes the release of the current VERSION once and never overwrites it.
+      # Other branches only ever touch their own "-preview" pre-release.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="tactical-agent-v$(cat games/tactical-agent/VERSION)"
-          state=$(gh release view "$tag" --json isPrerelease -q .isPrerelease 2>/dev/null || echo none)
-          if [ "$state" = false ]; then
-            echo "$tag is already published"
-            exit 0
-          fi
-          [ "$state" = true ] && gh release delete "$tag" --cleanup-tag --yes
+          version=$(cat games/tactical-agent/VERSION)
+          tag="tactical-agent-v$version"
           flags=()
-          [ "$GITHUB_REF_NAME" = master ] || flags+=(--prerelease)
+          if [ "$GITHUB_REF_NAME" = master ]; then
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "$tag is already published"
+              exit 0
+            fi
+          else
+            tag="$tag-preview"
+            flags+=(--prerelease)
+            if gh release view "$tag" > /dev/null 2>&1; then
+              gh release delete "$tag" --cleanup-tag --yes
+            fi
+          fi
           gh release create "$tag" tactical-agent-windows-x64.zip --target "$GITHUB_SHA" \
-            --title "Tactical Agent v$(cat games/tactical-agent/VERSION)" \
+            --title "Tactical Agent ${tag#tactical-agent-}" \
             --notes-file games/tactical-agent/RELEASE_NOTES.md "${flags[@]}"

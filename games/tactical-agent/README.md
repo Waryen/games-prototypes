@@ -11,7 +11,7 @@ Jeu d'infiltration en un niveau, dans l'esprit de Metal Gear Solid sur PlayStati
 
 ## Installer et lancer
 
-1. Télécharger `tactical-agent-windows-x64.zip` depuis les [Releases](https://github.com/Waryen/games-prototypes/releases).
+1. Télécharger `tactical-agent-windows-x64.zip` depuis les [Releases](https://github.com/Waryen/games-prototypes/releases), version 0.4.0 ou plus récente.
 2. Décompresser, puis double-cliquer sur `tactical-agent.exe`.
 
 Il faut Windows 10 ou 11 en 64 bits et une carte graphique compatible OpenGL 3.3. L'exe est lié statiquement : rien d'autre à installer. Il n'est pas signé, donc SmartScreen peut afficher un avertissement (« Informations complémentaires », puis « Exécuter quand même »).
@@ -118,5 +118,5 @@ ctest --test-dir build -C Release --output-on-failure   # Visual Studio
 - Les corps disparaissent après quelques secondes et ne peuvent pas être déplacés.
 - Textes en français uniquement, sans voix.
 - Le rendu est en 4:3 : bandes noires sur un écran large.
-- L'exe n'est pas signé.
+- L'exe n'est pas signé. Il est testé automatiquement sous Windows Server avec un rendu logiciel, pas encore sur un PC Windows 11 avec carte graphique.
 - L'équilibrage a été réglé par scripts et captures, pas par des séances de jeu avec d'autres personnes. Les sons ont été contrôlés par mesure (niveaux, saturation), pas à l'écoute.
