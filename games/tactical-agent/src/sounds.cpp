@@ -10,7 +10,6 @@ namespace {
 // ------------------------------------------------------------------ effects
 SoundBuffer makeSfx(Sfx id) {
   SoundBuffer b(0.5f);
-  Voice v;
   auto noise = [&](float t, float dur, float vol, float cut, float cutEnd, Env e, float hp = 0, uint32_t seed = 1) {
     Voice n;
     n.vol = vol;

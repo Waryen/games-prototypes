@@ -10,7 +10,7 @@ using namespace eng;
 
 namespace {
 
-constexpr Color kGreen{110, 224, 160, 255}, kDim{58, 130, 98, 255}, kDark{6, 22, 18, 255}, kRed{232, 54, 40, 255}, kAmber{240, 184, 60, 255},
+constexpr Color kGreen{110, 224, 160, 255}, kDim{58, 130, 98, 255}, kRed{232, 54, 40, 255}, kAmber{240, 184, 60, 255},
     kWhite{232, 238, 232, 255}, kGrey{140, 152, 150, 255};
 
 std::string fmt(const char* f, double a, double b = 0) {

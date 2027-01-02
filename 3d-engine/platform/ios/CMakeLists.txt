@@ -16,6 +16,6 @@ target_compile_definitions(raylib
   PRIVATE GLES_SILENCE_DEPRECATION)
 target_compile_options(raylib PRIVATE -w)
 set_source_files_properties(ios_app.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wall")
-foreach(f UIKit QuartzCore OpenGLES GameController AVFoundation AudioToolbox CoreAudio CoreFoundation Foundation)
+foreach(f UIKit CoreGraphics QuartzCore OpenGLES GameController AVFoundation AudioToolbox CoreAudio CoreFoundation Foundation)
   target_link_libraries(raylib PUBLIC "-framework ${f}")
 endforeach()

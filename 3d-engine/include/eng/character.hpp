@@ -95,7 +95,6 @@ class Animator {
   AnimInput in_{};
   std::array<Matrix, BoneCount> world_{};
   Vector3 tail_[2][3]{};  // bandana tails (verlet-like lag)
-  Vector3 tailPrev_{};
   float phase_ = 0, time_ = 0, animTime_ = 0, hit_ = 0, recoil_ = 0;
   bool stepped_ = false, fresh_ = true;
 };
