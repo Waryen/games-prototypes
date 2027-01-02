@@ -22,6 +22,8 @@ until mode == play 2
 # stick: full deflection runs, half deflection walks
 play
 noguards
+wait 0.1
+expect buttons == 1
 set x0 x
 stick 1 0 0.6
 set x1 x

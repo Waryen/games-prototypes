@@ -43,6 +43,8 @@ class Runner {
       exec(a);
     }
     save("final");
+    if (failed_) screen("failure");
+    if (!out_.empty()) std::ofstream(out_ + "/verdict.txt") << (failed_ ? "FAIL" : "PASS") << "\n";
     std::printf(failed_ ? "FAIL (%d checks)\n" : "PASS (%d checks)\n", checks_);
     return failed_ ? 1 : 0;
   }
@@ -52,7 +54,7 @@ class Runner {
 
   // One simulated frame. Rendering every frame would be slow on a software GL: draw 1 out of 20.
   void tick() {
-    g_.poll();
+    g_.poll(kStep);
     g_.step(kStep);
     if (++frame_ % 20 == 0) g_.draw();
   }

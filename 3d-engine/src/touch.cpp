@@ -89,7 +89,7 @@ std::map<int, Vector2> TouchControls::read() const {
   return m;
 }
 
-void TouchControls::update(Input& in) {
+void TouchControls::update(Input& in, float dt) {
   const std::map<int, Vector2> now = read();
   const float pt = pointScale();
 
@@ -124,7 +124,7 @@ void TouchControls::update(Input& in) {
     }
     Finger& f = it->second;
     f.travel += dist(p, f.last);
-    f.age += GetFrameTime();
+    f.age += dt;
     if (active_ && f.use == Use::Free) in.addLook({(p.x - f.last.x) / pt * 0.0065f, (p.y - f.last.y) / pt * 0.0055f});
     f.last = p;
   }

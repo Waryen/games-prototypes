@@ -1,10 +1,14 @@
 #!/bin/bash
 # Runs the installed application in the booted simulator with the given arguments.
-# simctl does not forward exit codes: the verdict printed by the test runner decides.
-#   run_simulator.sh BUNDLE_ID ARGS...
+# simctl forwards neither exit codes nor, every time, the output: the verdict file written
+# by the game at the end of a script decides.
+#   run_simulator.sh BUNDLE_ID --out DIR ARGS...
 set -u
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-xcrun simctl launch --console --terminate-running-process booted "$@" > "$log" 2>&1
-cat "$log"
-grep -q '^PASS (' "$log"
+out=
+args=("$@")
+for ((i = 0; i < $#; i++)); do
+  [ "${args[i]}" = --out ] && out=${args[i + 1]}
+done
+rm -f "$out/verdict.txt"
+xcrun simctl launch --console --terminate-running-process booted "$@" 2>&1
+[ "$(cat "$out/verdict.txt" 2>/dev/null)" = PASS ]

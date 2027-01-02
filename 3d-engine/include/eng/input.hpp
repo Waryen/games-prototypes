@@ -35,6 +35,9 @@ class Input {
   // Presses an action once, as if a key had been hit: tapped menu entries.
   void inject(int action) { pressed_.insert(action); }
 
+  // A button or a stick of the gamepad is being used right now.
+  bool padActive() const;
+
   static int keyFromName(const std::string& name);
 
  private:

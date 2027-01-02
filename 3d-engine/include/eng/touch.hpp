@@ -40,9 +40,10 @@ class TouchControls {
   bool active() const { return active_; }
 
   // Reads the touch screen (or the mouse, as one finger) and feeds the input.
-  void update(Input& in);
+  void update(Input& in, float dt);
   void draw(float textScale) const;
 
+  bool touched() const { return !tracked_.empty(); }
   // A short touch outside the controls since the last call.
   bool takeTap(Vector2* at);
   Vector2 buttonCentre(int action) const;

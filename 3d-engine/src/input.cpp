@@ -58,6 +58,15 @@ Vector2 Input::move(int up, int dn, int left, int right) const {
   return v;
 }
 
+bool Input::padActive() const {
+  if (virtual_ || !IsGamepadAvailable(0)) return false;
+  for (int b = GAMEPAD_BUTTON_LEFT_FACE_UP; b <= GAMEPAD_BUTTON_RIGHT_THUMB; b++)
+    if (IsGamepadButtonDown(0, b)) return true;
+  for (int a = GAMEPAD_AXIS_LEFT_X; a <= GAMEPAD_AXIS_RIGHT_Y; a++)
+    if (std::fabs(GetGamepadAxisMovement(0, a)) > 0.3f) return true;
+  return false;
+}
+
 Vector2 Input::lookDelta() {
   Vector2 v = look_;
   look_ = {};

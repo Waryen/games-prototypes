@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
         else EnableCursor();
       }
       if (kPhone && !IsWindowFocused()) game.suspend();
-      game.poll();
+      game.poll(GetFrameTime());
       loop.advance(GetFrameTime(), [&](float dt) { game.step(dt); });
       game.draw();
     }

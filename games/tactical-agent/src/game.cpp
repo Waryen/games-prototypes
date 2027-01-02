@@ -552,6 +552,7 @@ double Game::query(const std::string& k) const {
   if (k == "kills") return stats_.kills;
   if (k == "shots") return stats_.shots;
   if (k == "continues") return stats_.continues;
+  if (k == "buttons") return touch_.active();  // on-screen controls shown
   if (k == "crt") return r_.crt();
   if (k == "guards") return (double)std::count_if(guards_.begin(), guards_.end(), [](const Guard& g) { return g.active(); });
   size_t dot = k.find('.');

@@ -40,7 +40,7 @@ ctest --test-dir build-ios -C Release --output-on-failure   # tests dans le simu
 | II | Pause |
 | Toucher une ligne | Choisir dans les menus |
 
-Une manette connectée remplace les boutons à l'écran, avec les mêmes commandes que sur PC. Quitter l'application met la partie en pause.
+Une manette fonctionne avec les mêmes commandes que sur PC : les boutons à l'écran disparaissent dès qu'on l'utilise et reviennent au premier toucher. Quitter l'application met la partie en pause.
 
 Sans téléphone, `tactical-agent --touch --size 852x393` montre ces commandes sur PC ; la souris sert de doigt.
 

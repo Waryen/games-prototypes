@@ -112,7 +112,7 @@ class Game {
   bool init(const Options& opt, std::string& error);
   void shutdown();
   void step(float dt);  // fixed simulation step
-  void poll();          // reads the inputs, once per rendered frame
+  void poll(float dt);  // reads the inputs, once per rendered frame
   void draw();          // renders one frame to the window
   void suspend();       // the application goes to the background
   bool wantsQuit() const { return quit_; }
@@ -212,7 +212,7 @@ class Game {
   eng::Renderer r_;
   eng::Input input_;
   eng::TouchControls touch_;
-  bool touchOn_ = false, touchNarrow_ = false;
+  bool touchOn_ = false, touchNarrow_ = false, padInUse_ = false;
   Image* grab_ = nullptr;
   Assets a_;
   World w_;

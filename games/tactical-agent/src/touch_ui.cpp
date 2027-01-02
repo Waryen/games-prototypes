@@ -14,10 +14,13 @@ void Game::enableTouch(bool on) {
 }
 
 // Called once per rendered frame, before the simulation steps.
-void Game::poll() {
+void Game::poll(float dt) {
   if (touchOn_) {
     layoutTouch();
-    touch_.update(input_);
+    touch_.update(input_, dt);
+    // The controls leave when a gamepad is used, and come back at the first touch.
+    if (touch_.touched()) padInUse_ = false;
+    else if (input_.padActive()) padInUse_ = true;
   }
   input_.poll();
 }
@@ -25,8 +28,7 @@ void Game::poll() {
 // The picture is 4:3, so a phone held sideways has a free band on each side for the thumbs.
 // On a tablet there is none and the controls overlap the picture.
 void Game::layoutTouch() {
-  const bool pad = IsGamepadAvailable(0);
-  touch_.setActive(mode_ == Mode::Play && !pad);
+  touch_.setActive(mode_ == Mode::Play && !padInUse_);
   const float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight(), pt = pointScale();
   const float u = pt * clampf(sh / pt / 390.0f, 0.8f, 1.35f);
   const Insets safe = safeArea();
