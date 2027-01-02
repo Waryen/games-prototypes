@@ -212,13 +212,14 @@ SoundBuffer makeSfx(Sfx id) {
       tone(0, 0.02f, 2100, 0.5f, Osc::Square, hit, 0, 6000);
       peak = 0.3f;
       break;
-    case Sfx::Disarmed:
+    case Sfx::Disarmed: {
       b.resize(1.6f);
       static const float kDone[] = {69, 73, 76, 81};
       for (int i = 0; i < 4; i++) tone(i * 0.11f, 0.16f, midiHz(kDone[i]), 0.4f, Osc::Triangle, {0.002f, 0.12f, 0.3f, 0.2f});
       tone(0, 0.7f, 900, 0.3f, Osc::Saw, {0.01f, 0.6f, 0, 0.1f}, -36, 1800);
       b.reverb(0.5f, 1.2f);
       break;
+    }
     case Sfx::Explosion:
       b.resize(3.0f);
       noise(0, 2.2f, 1.6f, 2400, 90, {0.002f, 1.4f, 0.1f, 0.6f});

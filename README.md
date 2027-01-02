@@ -1,24 +1,35 @@
 # games-prototypes
 
-Native and archived game prototypes.
+Prototypes de jeux et le moteur 3D qu'ils partagent, écrits en C++17 avec [raylib](https://www.raylib.com/) pour seule bibliothèque.
 
-## Layout
+| Dossier | Contenu |
+| --- | --- |
+| [`3d-engine/`](3d-engine/README.md) | Moteur réutilisable au rendu PlayStation 1 (bibliothèque statique) et son API |
+| [`games/tactical-agent/`](games/tactical-agent/README.md) | **Tactical Agent**, jeu d'infiltration inspiré de Metal Gear Solid sur PS1 |
+| [`archive/js-prototype/`](archive/js-prototype/README.md) | Premier prototype JavaScript/WebGL2, conservé et toujours jouable |
+| `cmake/` | Fichier d'outils pour compiler l'exe Windows depuis Linux (MinGW-w64) |
 
-- [`3d-engine/`](3d-engine/) — reusable C++17 / raylib engine with a PSX-style renderer
-- [`games/tactical-agent/`](games/tactical-agent/) — native stealth game, Windows 11 x64 executable
-- [`archive/js-prototype/`](archive/js-prototype/) — original browser WebGL2 prototype
+![Plaqué contre un conteneur](games/tactical-agent/docs/mur.png)
 
-## Play Tactical Agent
+## Jouer
 
-Download the Windows zip from the latest GitHub Release or from the `tactical-agent-windows-x64` artifact on the `build` workflow, then run `tactical-agent.exe`.
+Télécharger `tactical-agent-windows-x64.zip` depuis les [Releases](https://github.com/Waryen/games-prototypes/releases), décompresser, lancer `tactical-agent.exe`. Chaque exécution du workflow `build` produit aussi ce zip en artefact.
 
-To build from source, see [`games/tactical-agent/README.md`](games/tactical-agent/README.md).
+## Compiler
 
-## Archived browser prototype
+Windows 11, avec Visual Studio 2022 (charge de travail « Développement Desktop en C++ ») et Git :
 
-```bash
-cd archive/js-prototype
-node server.js
+```bat
+cmake -S . -B build -A x64
+cmake --build build --config Release
+build\bin\tactical-agent.exe
 ```
 
-Then open http://127.0.0.1:4173/games/tactical-agent/.
+CMake télécharge raylib 6.2 au premier lancement. Les autres plateformes, les commandes du jeu et les tests sont décrits dans le [README du jeu](games/tactical-agent/README.md).
+
+## Lancer l'ancien prototype JavaScript
+
+```sh
+cd archive/js-prototype
+node server.js   # puis http://localhost:4173
+```
