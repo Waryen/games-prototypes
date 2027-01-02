@@ -66,16 +66,11 @@ jobs:
           gh release download -R pal1000/mesa-dist-win -p "*-release-msvc.7z" -O mesa.7z
           7z x mesa.7z -omesa -y > /dev/null
           cp mesa/x64/*.dll build/bin/
+      # llvmpipe is forced: Mesa's default Direct3D 12 driver crashes while being unloaded.
       - name: End-to-end tests
+        env:
+          GALLIUM_DRIVER: llvmpipe
         run: ctest --test-dir build -C Release --output-on-failure -j4
-      - name: Call stack of a crash
-        if: failure()
-        shell: bash
-        run: |
-          cdb="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
-          cd build/bin
-          "$cdb" -g -G -c ".ecxr; kn 40; lm; q" ./tactical-agent.exe --no-audio \
-            --test-script ../../games/tactical-agent/e2e/10_menus.txt < /dev/null | tail -90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
