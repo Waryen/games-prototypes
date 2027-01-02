@@ -1,0 +1,47 @@
+# Knocking attracts a guard, a guard can be choked from behind, footsteps are heard.
+play
+# Running on metal close to a guard's back makes him suspicious.
+teleport 14 36 180
+guard west 14 30 180 freeze
+wait 0.2
+hold W 0.7
+until west.state != patrol 1
+expect phase == infiltration
+# Sneaking does not.
+play
+teleport 14 38 180
+guard west 14 33 180 freeze
+down SHIFT
+down W
+until west.dist < 1.0 5
+up W
+up SHIFT
+expect west.state == patrol
+screenshot behind
+press E
+expect west.state == choked
+until west.state == dead 3
+expect kills == 1
+expect phase == infiltration
+expect alerts == 0
+# Knocking on the container draws the guard in.
+play
+teleport 12 45.8 0
+guard dock 12 50.6 0 freeze
+hold S 0.5
+expect wall == 1
+press F
+until dock.state == investigate 3
+screenshot knock
+expect phase == infiltration
+# The cardboard box hides a motionless agent.
+play
+teleport 17 48.6 90
+wait 0.1
+press B
+expect box == 1
+guard dock 13 49.2 90 freeze
+wait 2
+expect dock.sees == 0
+expect phase == infiltration
+screenshot box

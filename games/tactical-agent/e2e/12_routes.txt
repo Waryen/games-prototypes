@@ -1,0 +1,37 @@
+# The two routes that do not need the card.
+play
+noguards
+# A. Catwalk: up the ramp of the hall, above the secured corridor, down into the bomb room.
+teleport 43 42 180
+wait 0.2
+hold W 4.5
+expect y > 2.7
+goto 25 24
+expect y > 2.7
+screenshot catwalk
+goto 25 11.2
+expect z < 13
+goto 23 10.6
+hold W 2
+expect y < 0.3
+expect z < 5
+# B. Duct from the boiler room.
+play
+noguards
+teleport 11 12.5 90
+press C
+# The key held on the way in keeps going straight, then W is forward and A/D turn.
+hold D 4
+expect room == CONDUIT
+expect x > 14.9
+hold W 0.3
+hold A 0.655
+hold W 4.6
+expect z < 8.2
+screenshot duct
+hold D 0.655
+hold W 3.6
+expect x > 19
+expect z < 9
+press C
+expect stance == stand

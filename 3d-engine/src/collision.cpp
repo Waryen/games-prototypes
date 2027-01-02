@@ -152,7 +152,7 @@ RayHit CollisionWorld::raycast(Vector3 a, Vector3 b, uint32_t flags) const {
     bool ok = true;
     for (int i = 0; i < 3 && ok; i++) {
       if (std::fabs(v[i]) < 1e-8f) {
-        ok = o[i] > lo[i] && o[i] < hi[i];
+        ok = o[i] >= lo[i] && o[i] < hi[i];  // half open: no gap between two touching boxes
         continue;
       }
       float e = (lo[i] - o[i]) / v[i], x = (hi[i] - o[i]) / v[i];

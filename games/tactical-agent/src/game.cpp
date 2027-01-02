@@ -457,7 +457,11 @@ void Game::stepPlay(float dt) {
     if (first) {
       visited_.push_back(name);
       for (const Line& l : kRoomAdvice)
-        if (l.key == name) radio("COMMANDANT", l.text);
+        if (l.key == name) {  // stale advice makes room for the current area
+          radioQueue_.clear();
+          radioTime_ = std::min(radioTime_, 0.4f);
+          radio("COMMANDANT", l.text);
+        }
     }
     if (phase_ != Phase::Alert)
       for (const Checkpoint& c : w_.checkpoints)
@@ -536,6 +540,15 @@ double Game::query(const std::string& k) const {
   if (k == "guards") return (double)std::count_if(guards_.begin(), guards_.end(), [](const Guard& g) { return g.active(); });
   size_t dot = k.find('.');
   if (dot != std::string::npos)
+    for (const SecurityCam& c : cams_)
+      if (c.spawn.name == k.substr(0, dot)) {
+        std::string f = k.substr(dot + 1);
+        if (f == "yaw") return c.yaw * RAD2DEG;
+        if (f == "sees") return c.sees;
+        if (f == "suspicion") return c.suspicion;
+        if (f == "alive") return c.alive;
+      }
+  if (dot != std::string::npos)
     for (const Guard& g : guards_)
       if (g.name == k.substr(0, dot)) {
         std::string f = k.substr(dot + 1);
@@ -574,6 +587,7 @@ std::string Game::stateJson() const {
 }
 
 void Game::debugSkipToPlay() {
+  invincible_ = false;
   newMission();
   setMode(Mode::Play);
   stepCamera(10);

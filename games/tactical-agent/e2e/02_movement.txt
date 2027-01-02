@@ -1,0 +1,67 @@
+# Moving, sneaking, crouching, crawling, hugging a wall, first person, ducts.
+play
+noguards
+wait 0.2
+set x0 x
+set z0 z
+hold W 0.5
+expect z < $z0
+set z1 z
+hold RIGHT 0.5
+expect x > $x0
+hold S 0.3
+expect z > $z1
+# Shift is slower than running.
+teleport 6 50 90
+set a x
+down SHIFT
+hold D 1
+up SHIFT
+expect x > 7.3
+expect x < 8.4
+teleport 6 50 90
+hold D 0.8
+expect x > 8.6
+# Crouch, then crawl when moving.
+press C
+expect stance == crouch
+hold A 1
+expect stance == prone
+expect x > 6.5
+press C
+expect stance == stand
+# Walls stop the agent and can be hugged.
+teleport 4 50 -90
+hold A 1
+expect x > 3.2
+expect wall == 1
+wait 0.5
+picture
+screenshot wall_hug
+hold D 0.3
+expect wall == 0
+# First person view.
+teleport 9 50 90
+press V
+expect firstperson == 1
+wait 0.4
+picture
+screenshot first_person
+set x2 x
+hold W 0.5
+expect x == $x2
+press V
+expect firstperson == 0
+# Crawling through the duct into the control room.
+teleport 6.5 46.6 180
+press C
+hold W 1.5
+expect room == CONDUIT
+picture
+screenshot duct
+hold W 3
+expect z < 42.5
+wait 0.1
+expect room != CONDUIT
+press C
+expect stance == stand

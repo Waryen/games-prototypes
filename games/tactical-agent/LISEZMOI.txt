@@ -1,0 +1,30 @@
+TACTICAL AGENT
+==============
+
+Lancer tactical-agent.exe (Windows 10/11 64 bits, carte graphique OpenGL 3.3).
+Rien a installer. Si SmartScreen s'affiche : "Informations complementaires",
+puis "Executer quand meme" (l'executable n'est pas signe).
+
+MISSION
+  Infiltrer l'usine et desamorcer la charge de la chambre nord en moins de
+  15 minutes. Trois acces : la porte blindee (carte de la salle de controle),
+  les conduits de la chaufferie, la passerelle du hall.
+
+COMMANDES (positions des touches : WASD = ZQSD sur un clavier AZERTY)
+  WASD / fleches   Se deplacer
+  Shift            Marcher sans bruit
+  C                S'accroupir ; ramper en se deplacant ; se relever
+  Espace           Tirer
+  E                Etrangler un garde de dos ; maintenir pour desamorcer
+  F                Frapper au mur pour attirer un garde
+  V                Vue subjective (souris ou touches pour regarder)
+  H                Utiliser une ration
+  B                Enfiler / retirer le carton
+  Tab / Echap      Pause
+  R                Recommencer la mission
+  Entree           Valider, passer les dialogues
+  F2 CRT   F3 son   F11 ou Alt+Entree plein ecran
+  Manette prise en charge.
+
+  Pousser vers un mur s'y colle ; longer jusqu'a l'angle permet de regarder.
+  Le radar montre les gardes et leur champ de vision ; il est brouille en alerte.

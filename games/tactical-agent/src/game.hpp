@@ -34,6 +34,7 @@ struct Player {
   float aim = 0, cooldown = 0, knock = 0, hurt = 0, disarm = 0, choke = 0;
   int chokeTarget = -1;
   bool disarming = false;
+  bool inDuct = false, carry = false;  // carry: the held key keeps the heading when the view changes
   eng::Animator anim;
   float height() const { return stance == Stance::Stand ? 1.72f : stance == Stance::Crouch ? 1.1f : 0.5f; }
 };
@@ -63,6 +64,7 @@ struct Guard {
   int burst = 0;
   float fireTimer = 0;
   bool running = false;
+  bool started = false;  // has left the spawn point
   bool found = false;   // body already reported
   float stuck = 0;
   eng::Animator anim;
@@ -242,8 +244,9 @@ class Game {
   std::vector<std::string> visited_;
   int room_ = -1;
   float roomTime_ = 99;
-  float cutSouth_ = 1e6f;
+  float cutSouth_ = 1e6f, cutLow_ = 0.45f;
   float pain_ = 0, shownHealth_ = 100;
+  Vector3 camAim_{};
   float camDist_ = 11.5f, camPitch_ = 56;
   float deathFade_ = 0;
 };

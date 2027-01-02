@@ -122,8 +122,28 @@ class Runner {
     if (distXZ(g_.player().pos, goal) >= 0.9f) fail("did not reach the destination");
   }
 
-  // The picture must contain something: many colours and a minimum of light.
-  void checkPicture() {
+  // Sneaks up on a moving guard, still with the keys only.
+  void stalk(const std::string& guard, float reach, int timeout) {
+    key("SHIFT", true);
+    while (timeout-- > 0 && g_.queryText("mode") == "play" && !(g_.query(guard + ".dist") <= reach)) {
+      Vector3 p = g_.player().pos, goal{(float)g_.query(guard + ".x"), (float)g_.query(guard + ".y"), (float)g_.query(guard + ".z")};
+      std::vector<Vector3> path = g_.world().nav.findPath(p, goal);
+      size_t i = 0;
+      while (i < path.size() && distXZ(p, path[i]) < 0.35f) i++;
+      Vector3 to = (i < path.size() ? path[i] : goal) - p;
+      float l = std::max(0.01f, std::sqrt(to.x * to.x + to.z * to.z));
+      key("W", to.z / l < -0.38f);
+      key("S", to.z / l > 0.38f);
+      key("A", to.x / l < -0.38f);
+      key("D", to.x / l > 0.38f);
+      tick();
+    }
+    for (const char* k : {"W", "S", "A", "D", "SHIFT"}) key(k, false);
+    if (!(g_.query(guard + ".dist") <= reach)) fail("could not get close to " + guard);
+  }
+
+  // The picture must contain something: many colours (the 2D screens have fewer) and a minimum of light.
+  void checkPicture(size_t minColours) {
     g_.draw();
     Image img = g_.renderer().captureInternal();
     std::map<int, int> hist;
@@ -136,7 +156,7 @@ class Runner {
     double mean = sum / (img.width * img.height * 3);
     std::printf("picture: %d colours, mean %.1f\n", (int)hist.size(), mean);
     if (img.width != Renderer::W || img.height != Renderer::H) fail("unexpected internal resolution");
-    if (hist.size() < 60) fail("picture has too few colours: " + std::to_string(hist.size()));
+    if (hist.size() < minColours) fail("picture has too few colours: " + std::to_string(hist.size()));
     if (mean < 6) fail("picture is too dark");
     UnloadImage(img);
   }
@@ -166,6 +186,7 @@ class Runner {
     } else if (c == "down") key(a[1], true);
     else if (c == "up") key(a[1], false);
     else if (c == "goto") walkTo(num(a, 1), num(a, 2), a.size() > 3 && a[3] == "sneak", 60 * 60);
+    else if (c == "stalk") stalk(a[1], num(a, 2, 1.0f), (int)(num(a, 3, 20) * 60));
     else if (c == "set") vars_["$" + a[1]] = g_.query(a[2]);
     else if (c == "expect") {
       checks_++;
@@ -177,7 +198,7 @@ class Runner {
       if (!check(a[1], a[2], a[3])) fail("timeout, value is " + actual(a[1]));
     } else if (c == "picture") {
       checks_++;
-      checkPicture();
+      checkPicture(a.size() > 1 ? (size_t)num(a, 1) : 60);
     } else if (c == "screenshot") save(a[1]);
     else if (c == "print") std::printf("%s = %s\n", a[1].c_str(), actual(a[1]).c_str());
     else if (c == "play") g_.debugSkipToPlay();

@@ -77,7 +77,7 @@ class Renderer {
   // Short-lived lights that also affect baked geometry: muzzle flashes, alarms. Cleared every frame.
   void addFlash(const PointLight& l) { flashes_.push_back(l); }
   // Recomputes the lights applied to following Shade::Lit draws.
-  void lightObject(Vector3 pos);
+  void lightObject(Vector3 pos, float fill = 1.0f);
 
   void setCrt(bool on) { crt_ = on; }
   bool crt() const { return crt_; }
@@ -87,6 +87,7 @@ class Renderer {
   Image captureInternal() const;
 
  private:
+  Vector3 ambient_{};
   struct Queued {
     Texture2D tex;
     Vector3 p[4];

@@ -38,6 +38,7 @@ bool Game::canSee(Vector3 eye, float yaw, float range, float half, float* dist) 
   float d = distXZ(eye, p.pos);
   *dist = d;
   if (d > range) return false;
+  if (d > 2.5f && w_.inVent(p.pos)) return false;  // too dark in the ducts
   if (d > 0.9f && std::fabs(wrapAngle(yawTo(eye, p.pos) - yaw)) > half) return false;
   if (p.boxOn && p.speed < 0.1f && phase_ != Phase::Alert && d > 1.3f) return false;  // just a box...
   const float top = p.stance == Stance::Stand ? (p.boxOn ? 0.95f : 1.55f) : p.stance == Stance::Crouch ? 0.95f : 0.32f;
@@ -332,10 +333,11 @@ void Game::stepGuard(Guard& g, float dt) {
           g.wait -= dt;
           g.speed = 0;
           const Waypoint& at = route[(g.wp + route.size() - 1) % route.size()];
-          if (at.hasYaw && g.stateTime > 0.1f) face(g, at.yaw, 3.5f, dt);
+          if (at.hasYaw && g.started && g.wait < 1e5f) face(g, at.yaw, 3.5f, dt);
           g.look = g.wait < 1e5f ? 0.55f * std::sin(time_ * 1.9f + g.spawn) * smooth(0.1f, 0.5f, g.wait) : 0;
         } else {
           g.look = 0;
+          g.started = true;
           const Waypoint& to = route[g.wp];
           if (moveAlong(g, to.pos, phase_ == Phase::Caution ? kGuardWalk * 1.35f : kGuardWalk, dt)) {
             g.wait = to.wait;
@@ -481,7 +483,7 @@ void Game::stepCameras(float dt) {
     if (!c.sees) c.yaw = mixf(c.yaw, c.spawn.yaw + s * c.spawn.sweep, damp(6, dt));
     float d = 0;
     c.sees = canSee(c.spawn.pos + Vector3{0, -0.1f, 0}, c.yaw, 8.5f, 0.38f, &d);
-    c.suspicion = clampf(c.suspicion + (c.sees ? dt * (phase_ == Phase::Infiltration ? 1.5f : 3.0f) : -dt), 0, 1);
+    c.suspicion = clampf(c.suspicion + (c.sees ? dt * (phase_ == Phase::Infiltration ? 0.9f : 2.5f) : -dt), 0, 1);
     if (c.sees && std::fmod(c.suspicion, 0.2f) < dt * 1.5f) snd_.play(Sfx::Tick, 0.8f);
     if (c.suspicion >= 1) raiseAlert(p_.pos, nullptr);
   }

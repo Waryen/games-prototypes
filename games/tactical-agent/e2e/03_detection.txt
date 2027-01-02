@@ -1,0 +1,26 @@
+# A guard only reacts to what he can see; seeing the agent leads to the alert.
+play
+teleport 6 50 90
+guard dock 11 50 90 freeze
+wait 1
+expect dock.sees == 0
+expect phase == infiltration
+# Behind a crate, in front of him: no line of sight.
+teleport 7.2 51.6 90
+guard dock 12 51.8 -90 freeze
+wait 1.5
+expect dock.sees == 0
+expect phase == infiltration
+# In plain sight.
+teleport 6 50 90
+guard dock 13 50 -90 freeze
+wait 0.05
+expect dock.sees == 1
+until dock.suspicion > 0.25 2
+expect phase == infiltration
+until phase == alert 4
+expect dock.state == attack
+expect alerts == 1
+wait 0.2
+picture
+screenshot alert

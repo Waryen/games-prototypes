@@ -73,7 +73,9 @@ void Game::drawMarks() {
     float pop = age < 0.09f ? 3.0f : 2.0f;
     std::string t(1, g.mark);
     Color c = g.mark == '!' ? (std::fmod(age, 0.16f) < 0.08f ? kRed : Color{255, 110, 80, 255}) : kAmber;
-    float y = s.y - 7 * pop;
+    if (s.x < -30 || s.x > 350 || s.y < -12 || s.y > 250) continue;
+    s.x = clampf(s.x, 8, 312);  // stays readable at the edge of the picture
+    float y = clampf(s.y - 7 * pop, 2, 200);
     drawText(t, s.x - pop + 1, y + 1, BLACK, (int)pop);
     drawText(t, s.x - pop, y, c, (int)pop);
   }
@@ -119,7 +121,7 @@ void Game::drawRadar(int x, int y, int size) {
       bool same = std::fabs(g.pos.y - p_.pos.y) < 1.6f;
       Vector2 o = to(g.pos);
       if (o.x < x - 32 || o.x > x + size + 32 || o.y < y - 32 || o.y > y + size + 32) continue;
-      Color c = g.state == GuardState::Patrol || g.state == GuardState::Return ? Color{90, 196, 255, 110} : Color{255, 200, 70, 130};
+      Color c = g.state == GuardState::Patrol || g.state == GuardState::Return ? Color{90, 196, 255, 165} : Color{255, 200, 70, 175};
       if (!same) c.a = 40;
       cone(g.pos, g.yaw + g.look, visionRange(), visionHalf(), c);
     }
@@ -139,9 +141,13 @@ void Game::drawRadar(int x, int y, int size) {
       if (std::fmod(time_, 0.6f) < 0.35f) DrawRectangle((int)o.x - 1, (int)o.y - 1, 3, 3, kAmber);
     }
     Vector2 me = to(p_.pos);
-    DrawRectangle((int)me.x - 1, (int)me.y - 1, 3, 3, kWhite);
-    Vector2 tip{me.x + std::sin(p_.yaw) * 3.5f, me.y + std::cos(p_.yaw) * 3.5f};
-    DrawRectangle((int)tip.x, (int)tip.y, 1, 1, kWhite);
+    {  // the agent: a small arrowhead
+      auto pt = [&](float a, float r) { return Vector2{me.x + std::sin(p_.yaw + a) * r, me.y + std::cos(p_.yaw + a) * r}; };
+      Vector2 a = pt(0, 4.5f), b = pt(2.5f, 3.6f), c = pt(-2.5f, 3.6f);
+      DrawTriangle(a, b, c, kWhite);
+      DrawTriangle(a, c, b, {255, 255, 255, 0});
+      DrawRectangle((int)me.x - 1, (int)me.y - 1, 2, 2, kWhite);
+    }
     rlDrawRenderBatchActive();
     rlEnableBackfaceCulling();
     EndScissorMode();
@@ -239,10 +245,10 @@ void Game::drawHud() {
 
   // --- disarm progress
   if (p.disarming || p.disarm > 0.01f) {
-    panel(100, 150, 120, 22, kAmber);
-    drawTextCentered("DÉSAMORÇAGE", 160, 154, kAmber);
-    DrawRectangle(106, 164, 108, 4, {50, 34, 12, 255});
-    DrawRectangle(106, 164, (int)(108 * p.disarm), 4, kGreen);
+    panel(100, 42, 120, 22, kAmber);
+    drawTextCentered("DÉSAMORÇAGE", 160, 46, kAmber);
+    DrawRectangle(106, 56, 108, 4, {50, 34, 12, 255});
+    DrawRectangle(106, 56, (int)(108 * p.disarm), 4, kGreen);
   }
 
   // --- first person frame
@@ -258,7 +264,7 @@ void Game::drawHud() {
   }
 
   // --- area name
-  if (roomTime_ < 3.2f && room_ >= 0) {
+  if (roomTime_ < 3.2f && room_ >= 0 && p.disarm < 0.01f) {
     std::string n = w_.style(room_).label;
     std::string shown = utf8Prefix(n, (int)(roomTime_ * 26));
     float a = saturate((3.2f - roomTime_) * 2);
@@ -278,7 +284,7 @@ void Game::drawHud() {
     for (size_t i = 0; i < lines.size(); i++) drawText(lines[i], 51, y + 14.0f + i * kLineHeight, kWhite);
     ny = y - 14.0f;
   }
-  if (noticeTime_ > 0) {
+  if (noticeTime_ > 0 && !p.disarming) {
     int w = textWidth(notice_);
     DrawRectangle(160 - w / 2 - 5, (int)ny - 3, w + 10, 14, {0, 0, 0, 160});
     drawTextCentered(notice_, 160, ny + 1, kWhite);
@@ -368,8 +374,8 @@ void Game::drawCodec() {
     int w = 24 + (9 - i) * 4;
     DrawRectangle(112 - 7, 38 + i * 4, w, 3, on ? (i < 2 ? kAmber : kGreen) : Color{12, 44, 34, 255});
   }
-  drawText("141.52", 168, 50, {20, 70, 52, 255}, 2, 0);
-  drawText("141.52", 167, 49, kGreen, 2, 0);
+  drawText("141.52", 159, 50, {20, 70, 52, 255}, 2, 1);
+  drawText("141.52", 158, 49, kGreen, 2, 1);
   drawText("MHz", 198, 68, kDim);
   panel(98, 92, 124, 16, kDim, 255);
   drawTextCentered(typing ? "TRANSMISSION" : "EN ATTENTE", 160, 97, typing && std::fmod(time_, 0.4f) < 0.2f ? kDim : kGreen);
@@ -413,7 +419,7 @@ void Game::drawIntroText() {
     typed("DÉTONATION DANS 15 MINUTES", 1.3f, 16, 228, kRed);
   } else if (t < 7.2f) {
     typed("HALL D'ASSEMBLAGE", 4.0f, 16, 217, kWhite);
-    typed("13 GARDES ARMÉS", 4.9f, 16, 228, kGrey);
+    typed("14 GARDES ARMÉS", 4.9f, 16, 228, kGrey);
   } else {
     typed("QUAI DE CHARGEMENT - 03:42", 7.6f, 16, 217, kWhite);
     typed("AGENT INFILTRÉ : CORBEAU", 8.6f, 16, 228, kGreen);
@@ -438,7 +444,7 @@ void Game::drawPause() {
     }
     drawTextCentered(items[i], 160, y, menu_ == i ? kWhite : kGrey);
   }
-  panel(26, 140, 268, 76, kDim, 200);
+  panel(22, 140, 282, 76, kDim, 215);
   for (size_t i = 0; i < kControls.size(); i++) {
     int col = (int)(i % 2);
     float y = 146.0f + (i / 2) * 11.0f, x = col ? 166.0f : 32.0f;
@@ -456,8 +462,8 @@ void Game::drawGameOver() {
     return;
   }
   int spread = (int)(1 + 3 * (1 - smooth(0, 0.8f, modeTime_)));
-  drawTextCentered("MISSION", 160, 52, {180, 24, 18, 255}, 4, spread);
-  drawTextCentered("ÉCHOUÉE", 160, 88, {180, 24, 18, 255}, 4, spread);
+  drawTextCentered("MISSION", 160, 44, {180, 24, 18, 255}, 4, spread);
+  drawTextCentered("ÉCHOUÉE", 160, 90, {180, 24, 18, 255}, 4, spread);
   for (int y = 40; y < 122; y += 3) DrawRectangle(20, y, 280, 1, {0, 0, 0, 120});
   drawTextCentered(cause_, 160, 124, kGrey);
   const char* items[] = {"CONTINUER", "ABANDONNER"};
@@ -513,9 +519,9 @@ void Game::drawStats() {
   }
   if (modeTime_ > 1.9f) {
     DrawRectangle(40, 160, 240, 1, kDim);
-    drawTextCentered("NOM DE CODE ATTRIBUÉ", 160, 168, kGreen);
-    drawTextCentered(rank(), 161, 182, {90, 60, 10, 255}, 3, 1);
-    drawTextCentered(rank(), 160, 181, kAmber, 3, 1);
+    drawTextCentered("NOM DE CODE ATTRIBUÉ", 160, 166, kGreen);
+    drawTextCentered(rank(), 161, 190, {90, 60, 10, 255}, 3, 1);
+    drawTextCentered(rank(), 160, 189, kAmber, 3, 1);
     if (std::fmod(time_, 1.0f) < 0.65f) drawTextCentered("ENTRÉE : ÉCRAN TITRE     R : REJOUER", 160, 222, kGrey);
   }
   scanlines(0, 0, 320, 240, 30);

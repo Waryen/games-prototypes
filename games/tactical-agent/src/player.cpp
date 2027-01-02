@@ -107,7 +107,7 @@ void Game::stepPlayer(float dt) {
     bool running = p.speed > 3.2f;
     if (p.stance == Stance::Prone) snd_.play(Sfx::StepCrawl, 0.5f);
     else snd_.play(metal ? Sfx::StepMetal : Sfx::StepSoft, running ? 0.9f : 0.35f, 0, rng_.range(0.92f, 1.08f));
-    float radius = running ? (metal ? 8.5f : 5.0f) : p.stance == Stance::Stand && metal ? 2.2f : 0.0f;
+    float radius = running ? (metal ? 8.5f : 5.0f) : 0.0f;  // sneaking is silent
     // A press slamming nearby covers footsteps.
     for (const Press& pr : w_.presses)
       if (pr.head > 0.9f && distXZ(pr.pos, p.pos) < 6) radius *= 0.4f;
@@ -148,6 +148,15 @@ void Game::movePlayer(float dt) {
   Vector2 look = input_.lookDelta();
   float target = 0;
   Vector3 delta{};
+
+  // The controls change at both ends of a duct. A key held through the change keeps the
+  // agent going straight until it is released.
+  if (vent != p.inDuct) p.inDuct = vent, p.carry = mag > 0.3f;
+  if (mag <= 0.3f) p.carry = false;
+  if (p.carry) {
+    if (vent) mv = {0, -1};
+    else wish = yawDir(p.yaw) * mag;
+  }
 
   if (vent) {
     // Ducts are seen through the agent's eyes: forward / backward and turn.
@@ -262,7 +271,7 @@ void Game::stepInteract(float dt) {
   }
   // --- bomb
   float d = distXZ(p.pos, w_.bomb);
-  bool near = d < 1.75f && p.pos.y < 0.6f;
+  bool near = d < 1.95f && p.pos.y < 0.6f;
   if (near && input_.down(ActUse)) {
     if (!p.disarming) {
       p.disarming = true;
@@ -367,7 +376,7 @@ void Game::fire() {
     }
   }
   p.anim.solve(p.pos, p.yaw);
-  Vector3 muzzle = p.firstPerson ? from + dir * 0.5f + Vector3{0, -0.12f, 0} : from + yawDir(p.yaw) * 0.55f + Vector3{0, -0.12f, 0};
+  Vector3 muzzle = p.firstPerson ? from + dir * 0.75f + Vector3{-std::cos(p.fpYaw) * 0.10f, -0.11f, std::sin(p.fpYaw) * 0.10f} : from + yawDir(p.yaw) * 0.55f + Vector3{0, -0.12f, 0};
   tracers_.push_back({muzzle, from + dir * reach, 0.07f});
   parts_.push_back({muzzle, {}, 0.06f, 0.06f, p.suppressor ? 0.25f : 0.6f, 0, 0, {255, 230, 170, 255}, a_.flash, Blend::Additive});
   if (!p.suppressor) r_.addFlash({muzzle, {2.2f, 1.8f, 1.1f}, 6});
@@ -424,7 +433,7 @@ void Game::stepItems(float dt) {
       i.taken = true;
       continue;
     }
-    if (distXZ(i.pos, p.pos) > 0.85f + (i.pos.y > 0.5f ? 0.6f : 0.0f) || std::fabs(i.pos.y - p.pos.y) > 1.2f) continue;
+    if (distXZ(i.pos, p.pos) > 0.85f + (i.pos.y > 0.5f ? 0.85f : 0.0f) || std::fabs(i.pos.y - p.pos.y) > 1.2f) continue;
     switch (i.type) {
       case ItemType::Ammo:
         if (p.ammo >= 30) continue;
@@ -506,10 +515,20 @@ void Game::stepCamera(float dt) {
   } else {
     int room = w_.roomAt(p.pos);
     const RoomStyle& st = w_.style(std::max(room, 0));
-    camDist_ = mixf(camDist_, st.dist, damp(2.5f, dt));
+    camDist_ = mixf(camDist_, st.dist * 0.87f, damp(2.5f, dt));
     camPitch_ = mixf(camPitch_, st.pitch, damp(2.5f, dt));
     Vector3 ahead = yawDir(p.yaw) * (0.35f * std::min(p.speed, 5.0f) / 5.0f * 3.0f);
-    s = overheadShot(p.pos + ahead + Vector3{0, 0, -0.4f}, camPitch_, camDist_, 42);
+    Vector3 aim = p.pos + ahead + Vector3{0, 0, -0.4f};
+    if (room >= 0 && room < (int)w_.file.rooms.size()) {
+      // Keep the frame inside the room: less void behind the walls.
+      const auto& q = w_.file.rooms[room];
+      const float mx = 3.2f, mz = 2.4f;
+      if (q.w > mx * 2 && p.pos.x > q.x && p.pos.x < q.x + q.w) aim.x = clampf(aim.x, q.x + mx, q.x + q.w - mx);
+      if (q.d > mz * 2 && p.pos.z > q.z && p.pos.z < q.z + q.d) aim.z = std::min(aim.z, q.z + q.d - mz);
+    }
+    camAim_ = Vector3Distance(camAim_, aim) > 6 ? aim : camAim_ + (aim - camAim_) * damp(7, dt);
+    s = overheadShot(camAim_, camPitch_, camDist_, 42);
+    cutLow_ = mixf(cutLow_, p.stance == Stance::Prone ? 0.10f : 0.42f, damp(8, dt));
     if (p.choke > 0 || p.disarming) s = overheadShot(p.pos, 38, 5.5f, 42);
     // Cut walls at the south edge of the room.
     float south = 1e6f;

@@ -1,0 +1,33 @@
+# Holding E for five seconds next to the charge wins the mission.
+play
+noguards
+teleport 36.5 7.7 180
+wait 0.3
+hold E 2
+expect disarm > 0.3
+expect mode == play
+screenshot disarm
+# Releasing the key loses progress.
+set d disarm
+wait 0.5
+expect disarm < $d
+down E
+until mode == win 8
+up E
+wait 2
+picture 40
+screenshot debrief
+press ENTER
+press ENTER
+press ENTER
+press ENTER
+press ENTER
+press ENTER
+press ENTER
+press ENTER
+until mode == stats 2
+wait 2.5
+picture 12
+screenshot stats
+press ENTER
+expect mode == title

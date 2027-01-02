@@ -147,7 +147,7 @@ bool World::load(const std::string& text, const Assets& as, std::string& error) 
       }
     }
   ventRoom_ = (int)styles.size();
-  styles.push_back({"CONDUIT", kVentHeight, 56, 9, {.10f, .13f, .15f}});
+  styles.push_back({"CONDUIT", kVentHeight, 56, 9, {.22f, .27f, .29f}});
   for (int& c : file.cells)
     if (c == 1000) c = ventRoom_;
   auto roomOf = [&](int x, int z) { return file.roomAt(x, z); };

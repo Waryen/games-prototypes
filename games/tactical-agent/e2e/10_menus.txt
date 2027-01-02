@@ -1,0 +1,30 @@
+# Pause, restart, CRT option, quit to title.
+play
+noguards
+wait 0.5
+press TAB
+expect mode == pause
+set t timeleft
+wait 1
+expect timeleft == $t
+picture
+screenshot pause
+press DOWN
+press DOWN
+press ENTER
+expect crt == 1
+screenshot pause_crt
+press ENTER
+expect crt == 0
+press ESC
+expect mode == play
+hold D 1
+expect x > 7
+press R
+expect mode == play
+expect x < 6
+expect guards == 14
+press ESC
+press UP
+press ENTER
+expect mode == title

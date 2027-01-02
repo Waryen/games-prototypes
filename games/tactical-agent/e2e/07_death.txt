@@ -1,0 +1,25 @@
+# Being shot leads to the game over, which offers to continue from the checkpoint.
+play
+teleport 6 50 90
+guard dock 11 50 -90 freeze
+until phase == alert 4
+until health < 100 15
+until mode == dying 90
+screenshot dying
+until mode == gameover 6
+wait 1
+picture 12
+screenshot gameover
+press ENTER
+expect mode == play
+expect continues == 1
+expect health == 100
+expect phase == infiltration
+# The charge explodes when time runs out.
+timeleft 0.5
+until mode == dying 2
+until mode == gameover 6
+wait 1
+press DOWN
+press ENTER
+expect mode == title

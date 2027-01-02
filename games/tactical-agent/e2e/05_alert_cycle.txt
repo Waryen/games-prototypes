@@ -1,0 +1,20 @@
+# Alert -> evasion -> caution -> infiltration once the agent hides.
+play
+invincible
+teleport 6 50 90
+guard dock 12 50 -90 freeze
+until phase == alert 4
+expect counter > 90
+expect guards >= 14
+# Reinforcements arrive.
+until guards > 14 6
+# Break the line of sight: crawl space between the control room and the dock.
+teleport 6.5 43.4 180
+wait 0.2
+expect room == CONDUIT
+until phase == evasion 40
+screenshot evasion
+expect alerts == 1
+until phase == caution 30
+screenshot caution
+until phase == infiltration 40

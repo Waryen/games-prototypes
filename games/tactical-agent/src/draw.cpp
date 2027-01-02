@@ -53,7 +53,7 @@ void Game::drawWorld() {
   float above = cam.position.y - focus.y;
   cut.amount = title || mode_ == Mode::Intro ? 0 : smooth(3.2f, 6.0f, above);
   cut.southZ = cutSouth_;
-  cut.low = focus.y + 0.85f;
+  cut.low = focus.y + cutLow_;
   if (cut.amount > 0.5f) {
     atmo.fogNear = 13;
     atmo.fogFar = 30;
@@ -103,7 +103,7 @@ void Game::drawActors() {
   DrawParams dp;
 
   if (!hidden) {
-    r_.lightObject(p_.pos + Vector3{0, 1.1f, 0});
+    r_.lightObject(p_.pos + Vector3{0, 1.1f, 0}, 2.0f);
     shadow(p_.pos, p_.stance == Stance::Prone ? 0.75f : 0.52f);
     if (p_.boxOn) {
       float bob = p_.speed > 0.1f ? 0.07f + 0.04f * std::fabs(std::sin(time_ * 9)) : 0;
@@ -119,10 +119,17 @@ void Game::drawActors() {
     Vector3 f = Vector3Normalize(cam.target - cam.position), rt = Vector3Normalize(Vector3CrossProduct(f, cam.up));
     Vector3 up = Vector3CrossProduct(rt, f);
     float kick = std::max(0.0f, p_.cooldown - 0.2f) * 0.4f;
-    Vector3 at = cam.position + f * (0.42f - kick * 0.4f) + rt * 0.13f - up * (0.155f - kick);
-    Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateX(-p_.fpPitch), MatrixRotateY(p_.fpYaw)), MatrixTranslate(at.x, at.y, at.z));
-    r_.lightObject(p_.pos + Vector3{0, 1.1f, 0});
+    Vector3 at = cam.position + f * (0.50f - kick * 0.4f) + rt * 0.10f - up * (0.150f - kick * 0.4f);
+    Matrix m = MatrixMultiply(MatrixMultiply(MatrixRotateX(-p_.fpPitch - kick), MatrixRotateY(p_.fpYaw)), MatrixTranslate(at.x, at.y, at.z));
+    r_.lightObject(p_.pos + Vector3{0, 1.1f, 0}, 2.0f);
     r_.draw(agentModel_.pistol(), agentModel_.texture(), m, dp);
+    // Both hands on the grip: the forearms hang from the weapon.
+    for (int side = 0; side < 2; side++) {
+      Matrix grip = MatrixMultiply(MatrixRotateX(88 * DEG2RAD), MatrixTranslate(0, -0.31f, 0.035f));
+      Matrix arm = MatrixMultiply(MatrixInvert(grip), MatrixMultiply(MatrixRotateX(-0.32f), MatrixRotateY(side ? 0.28f : -0.75f)));
+      arm = MatrixMultiply(arm, MatrixMultiply(MatrixTranslate(side ? 0 : 0.012f, side ? 0 : -0.02f, side ? 0 : 0.01f), m));
+      r_.draw(agentModel_.bone(side ? BoneForearmR : BoneForearmL), agentModel_.texture(), arm, dp);
+    }
     if (p_.suppressor) r_.draw(agentModel_.suppressor(), agentModel_.texture(), m, dp);
   }
 
@@ -134,7 +141,7 @@ void Game::drawActors() {
       if (g.stateTime > 9) continue;  // bodies flicker away, as they do in this kind of world
       if (g.stateTime > 7.2f && std::fmod(g.stateTime * 12, 2.0f) < 1) continue;
     }
-    r_.lightObject(g.pos + Vector3{0, 1.1f, 0});
+    r_.lightObject(g.pos + Vector3{0, 1.1f, 0}, 2.0f);
     shadow(g.pos, g.state == GuardState::Dead ? 0.8f : 0.52f);
     bool elite = g.spawn < 0 || g.name.rfind("bomb", 0) == 0;
     g.anim.draw(r_, elite ? eliteModel_ : guardModel_, g.active() ? Hold::Rifle : Hold::None, false, gp);
@@ -173,7 +180,7 @@ void Game::drawItems() {
     if (i.life > 0 && i.life < 4 && std::fmod(time_, 0.2f) < 0.1f) continue;
     DrawParams dp;
     Vector3 p = i.pos + Vector3{0, 0.28f + 0.05f * std::sin(time_ * 2.6f + i.pos.x), 0};
-    r_.lightObject(p);
+    r_.lightObject(p, 2.0f);
     Texture2D t = i.type == ItemType::Box ? a_.cardboard : i.type == ItemType::Ammo || i.type == ItemType::Ration ? a_.gate : a_.metal;
     dp.tint = {255, 255, 255, 255};
     r_.draw(itemMesh_[(int)i.type], t, MatrixMultiply(MatrixRotateY(time_ * 1.8f), MatrixTranslate(p.x, p.y, p.z)), dp);

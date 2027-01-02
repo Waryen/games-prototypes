@@ -1,0 +1,35 @@
+# The game starts, draws the title screen, the codec, the intro and the level.
+expect mode == title
+wait 1.5
+picture
+screenshot title
+press ENTER
+expect mode == briefing
+wait 2.5
+picture 40
+screenshot codec
+# The pages are turned with ENTER (once to complete the text, once to turn).
+expect page == 0
+press ENTER
+expect page == 1
+press ENTER
+press ENTER
+expect page == 2
+# TAB jumps to the page that lists the controls, then ends the call.
+press TAB
+expect page == 10
+screenshot controls
+press ENTER
+expect mode == intro
+wait 2
+picture
+screenshot intro
+press ENTER
+expect mode == play
+expect phase == infiltration
+expect guards == 14
+expect health == 100
+expect ammo == 12
+wait 1
+picture
+screenshot play

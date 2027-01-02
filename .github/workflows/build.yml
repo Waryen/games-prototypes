@@ -2,55 +2,104 @@ name: build
 
 on:
   push:
-    branches: [master]
-    tags: ["tactical-agent-v*"]
-  pull_request:
+    branches: [master, "claude/**"]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linux:
+    name: Linux build + end-to-end tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install build and runtime deps
+      - name: Install build and runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libgl1-mesa-dev libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxkbcommon-dev xvfb
-      - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++
+          sudo apt-get install -y --no-install-recommends ninja-build xvfb libgl1-mesa-dri libgl1-mesa-dev \
+            libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libasound2-dev
       - name: Build
-        run: cmake --build build -j$(nproc)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DE2E_XVFB=OFF
+          cmake --build build
       - name: End-to-end tests
-        run: xvfb-run -a ctest --test-dir build --output-on-failure
+        run: xvfb-run -a -s "-screen 0 1280x960x24" ctest --test-dir build --output-on-failure -j4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots-linux
+          path: build/e2e
 
   windows:
+    name: Windows build (MSVC) + zip
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake -S . -B build -A x64
       - name: Build
-        run: cmake --build build --config Release -j
-      - name: Package zip
+        run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config Release --parallel
+      - name: Package
         shell: bash
         run: |
           mkdir -p dist/tactical-agent
-          EXE=$(find build -name 'tactical-agent.exe' | head -n 1)
-          test -n "$EXE"
-          cp "$EXE" dist/tactical-agent/
-          cp games/tactical-agent/README.md dist/tactical-agent/README.txt
-          cd dist
-          powershell Compress-Archive -Path tactical-agent -DestinationPath tactical-agent-windows-x64.zip
+          cp build/bin/tactical-agent.exe dist/tactical-agent/
+          cp games/tactical-agent/LISEZMOI.txt dist/tactical-agent/
+          cd dist && 7z a tactical-agent-windows-x64.zip tactical-agent
       - uses: actions/upload-artifact@v4
         with:
           name: tactical-agent-windows-x64
           path: dist/tactical-agent-windows-x64.zip
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/tactical-agent-v')
-        uses: softprops/action-gh-release@v2
+          if-no-files-found: error
+      # The runner has no GPU: Mesa's software OpenGL is dropped next to the tested exe.
+      # It is used for the tests only and is not part of the zip.
+      - name: Software OpenGL for the tests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R pal1000/mesa-dist-win -p "*-release-msvc.7z" -O mesa.7z
+          7z x mesa.7z -omesa -y > /dev/null
+          cp mesa/x64/*.dll build/bin/
+      - name: End-to-end tests
+        run: ctest --test-dir build -C Release --output-on-failure -j4
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          files: dist/tactical-agent-windows-x64.zip
-          generate_release_notes: true
+          name: e2e-screenshots-windows
+          path: build/e2e
+
+  release:
+    name: GitHub Release
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tactical-agent-windows-x64
+      # master publishes the release of the current VERSION once. Other branches keep a
+      # single pre-release up to date, until master publishes the final one.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="tactical-agent-v$(cat games/tactical-agent/VERSION)"
+          state=$(gh release view "$tag" --json isPrerelease -q .isPrerelease 2>/dev/null || echo none)
+          if [ "$state" = false ]; then
+            echo "$tag is already published"
+            exit 0
+          fi
+          [ "$state" = true ] && gh release delete "$tag" --cleanup-tag --yes
+          flags=()
+          [ "$GITHUB_REF_NAME" = master ] || flags+=(--prerelease)
+          gh release create "$tag" tactical-agent-windows-x64.zip --target "$GITHUB_SHA" \
+            --title "Tactical Agent v$(cat games/tactical-agent/VERSION)" \
+            --notes-file games/tactical-agent/RELEASE_NOTES.md "${flags[@]}"

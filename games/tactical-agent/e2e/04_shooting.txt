@@ -1,0 +1,49 @@
+# Ammunition goes down with each shot, an empty magazine does not fire.
+play
+noguards
+expect ammo == 12
+press SPACE
+expect ammo == 11
+expect shots == 1
+wait 0.5
+press SPACE
+expect ammo == 10
+screenshot shot
+# Reaching zero.
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+expect ammo == 0
+wait 0.4
+press SPACE
+expect ammo == 0
+expect shots == 12
+# Shooting a guard from behind takes him down; the noise starts a search.
+play
+teleport 6 50 90
+guard dock 10 50 90 freeze
+press SPACE
+wait 0.4
+press SPACE
+wait 0.4
+press SPACE
+expect dock.state == dead
+expect kills == 1
+expect phase != infiltration

@@ -30,10 +30,10 @@ Canvas concreteBase(int w, int h, Color base, uint32_t seed) {
   Canvas c(w, h, base);
   c.shade([&](int x, int y, Color o) {
     float n = tileFbm((float)x / w, (float)y / h, 3, 5, seed);
-    return mulColor(o, 0.76f + 0.48f * n);
+    return mulColor(o, 0.84f + 0.32f * n);
   });
-  c.stains(mulColor(base, 0.45f), 0.58f, 0.7f, 4, seed + 5);
-  c.noise(0.07f, seed + 2);
+  c.stains(mulColor(base, 0.62f), 0.60f, 0.45f, 4, seed + 5);
+  c.noise(0.05f, seed + 2);
   return c;
 }
 
@@ -61,7 +61,7 @@ void Assets::build() {
     c.frame(0, 0, 64, 64, grey(140), grey(44));
     c.rect(0, 0, 64, 1, grey(50)).rect(0, 0, 1, 64, grey(50));
     c.line(12, 20, 22, 27, grey(62)).line(22, 27, 25, 38, grey(62)).line(22, 27, 31, 25, grey(70));
-    c.stains({52, 48, 42, 255}, 0.62f, 0.7f, 3, 12);
+    c.stains({70, 68, 62, 255}, 0.66f, 0.5f, 3, 12);
     slab = c.quantize(20).upload();
   }
   {
@@ -205,7 +205,7 @@ void Assets::build() {
     for (int y = 0; y < 64; y += 10) {
       float v = 0.8f + 0.35f * hash2(3, y, 210);
       for (int j = 0; j < 9; j++)
-        for (int x = 0; x < 64; x++) c.at(x, y + j) = mulColor({126, 98, 60, 255}, v * (0.82f + 0.36f * tileNoise(x / 64.0f, (y + j) / 64.0f, 4 + (x & 1), 211 + y)));
+        for (int x = 0; x < 64; x++) c.at(x, y + j) = mulColor({126, 98, 60, 255}, v * (0.90f + 0.2f * tileNoise(x / 64.0f, (y + j) / 64.0f, 4, 211 + y)));
       c.rect(0, y + 9, 64, 1, {40, 28, 18, 255});
     }
     auto beam = [&](int x, int y, int w, int h) {
@@ -218,7 +218,7 @@ void Assets::build() {
     beam(55, 0, 9, 64);
     for (int x : {3, 58})
       for (int y : {3, 58}) c.rect(x, y, 2, 2, {40, 36, 34, 255});
-    c.noise(0.07f, 214).stains({50, 38, 26, 255}, 0.6f, 0.6f, 4, 215);
+    c.noise(0.03f, 214).stains({78, 60, 40, 255}, 0.62f, 0.5f, 4, 215);
     c.text("B-7", 24, 27, {44, 30, 18, 255});
     crate = c.quantize(20).upload();
   }

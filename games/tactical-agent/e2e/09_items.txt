@@ -1,0 +1,30 @@
+# Pick-ups, the locked vault door, the ration.
+play
+noguards
+expect card == 0
+# The vault door stays shut without the card.
+teleport 31 17 180
+hold W 1.5
+expect z > 14.9
+# The card lies on a desk of the control room.
+teleport 7.2 36 90
+goto 7.1 37
+wait 0.2
+expect card == 1
+teleport 31 17.4 180
+wait 0.6
+hold W 1
+expect z < 14
+screenshot vault
+teleport 60.2 53 0
+hold S 0.3
+expect suppressor == 1
+teleport 50.2 27.4 180
+hold W 0.3
+expect rations == 2
+teleport 59.6 27 180
+hold W 0.25
+expect ammo == 20
+# Ration: needs to be hurt first.
+press H
+expect rations == 2

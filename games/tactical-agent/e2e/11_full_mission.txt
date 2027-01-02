@@ -1,0 +1,77 @@
+# The whole mission, played with the keyboard only against the real guards:
+# dock, duct, control room, access card, secured corridor, vault door, charge. No alert.
+wait 0.3
+press ENTER
+wait 1
+press TAB
+press TAB
+press ENTER
+expect mode == play
+# 1. Dock: behind the guard's back, along the west wall, into the duct.
+goto 6.5 46.2 sneak
+expect phase == infiltration
+press C
+hold W 3.7
+expect room == CONDUIT
+# 2. Control room: the guard stops near the duct and looks away. Choke him.
+until control.x > 9.5 40
+until control.z < 35 20
+until control.z > 39.4 40
+until control.x > 6.6 5
+hold W 0.75
+press C
+expect stance == stand
+stalk control 1.05 8
+screenshot stalk
+press E
+expect control.state == choked
+until control.state == dead 3
+expect phase == infiltration
+# 3. The card, while the camera looks away.
+until cam_control.yaw < -75 20
+goto 7.2 36.8
+wait 0.1
+expect card == 1
+goto 10.8 37.5 sneak
+expect phase == infiltration
+# 4. West corridor: let the patrol walk past, then take him from behind.
+until west.z > 38.5 60
+until west.z < 33 30
+goto 14 35.5 sneak
+stalk west 1.05 20
+press E
+expect west.state == choked
+until west.state == dead 3
+goto 14 20.5 sneak
+expect phase == infiltration
+screenshot corridor
+# 5. Secured corridor: follow the sentry as he walks away east.
+until north.x < 24 60
+until north.x > 27 20
+goto 20 17.5 sneak
+until north.x > 36 20
+until cam_vault.yaw > 50 20
+goto 26 17.5 sneak
+until cam_vault.yaw > 50 20
+goto 30.9 16.6 sneak
+wait 0.2
+down SHIFT
+hold W 1.2
+up SHIFT
+# 6. Bomb room: choke the sentry who walks east, then disarm behind his back.
+until bombA.x < 34.1 30
+stalk bombA 1.05 12
+screenshot choke
+press E
+expect bombA.state == choked
+until bombA.state == dead 3
+goto 36.6 7.5 sneak
+down E
+until mode == win 8
+up E
+expect alerts == 0
+press TAB
+press TAB
+until mode == stats 2
+wait 2.5
+screenshot stats

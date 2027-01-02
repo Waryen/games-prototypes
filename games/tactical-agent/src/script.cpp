@@ -42,7 +42,7 @@ const std::vector<Line> kRoomAdvice = {
 const std::vector<std::pair<std::string, std::string>> kControls = {
     {"WASD / FLÈCHES", "Se déplacer"},     {"SHIFT", "Marcher sans bruit"},
     {"C", "S'accroupir, ramper"},          {"ESPACE", "Tirer"},
-    {"E", "Étrangler / désamorcer"},       {"F", "Frapper au mur"},
+    {"E", "Agir / désamorcer"},       {"F", "Frapper au mur"},
     {"V", "Vue subjective"},               {"H", "Utiliser une ration"},
     {"B", "Enfiler le carton"},            {"TAB / ÉCHAP", "Pause"},
     {"R", "Recommencer"},                  {"F11 / F2", "Plein écran / CRT"},

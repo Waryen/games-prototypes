@@ -33,7 +33,7 @@ noperspective out float vFog;
 out vec3 vWorld;
 
 float cutHeight(vec2 w) {
-  float room = smoothstep(uCutA.x - 0.05, uCutA.x + 0.3, w.y);
+  float room = smoothstep(uCutA.x - 0.3, uCutA.x - 0.02, w.y);
   float dz = w.y - uFocus.z, dx = abs(w.x - uFocus.x);
   float near = smoothstep(0.2, 0.8, dz) * (1.0 - smoothstep(3.0, 6.0, dx)) * (1.0 - smoothstep(4.0, 7.0, dz));
   return mix(7.0, uCutA.y, max(room, near) * uCutA.z);
@@ -87,7 +87,7 @@ uniform vec3 uFogColor;
 out vec4 finalColor;
 
 float cutHeight(vec2 w) {
-  float room = smoothstep(uCutA.x - 0.05, uCutA.x + 0.3, w.y);
+  float room = smoothstep(uCutA.x - 0.3, uCutA.x - 0.02, w.y);
   float dz = w.y - uFocus.z, dx = abs(w.x - uFocus.x);
   float near = smoothstep(0.2, 0.8, dz) * (1.0 - smoothstep(3.0, 6.0, dx)) * (1.0 - smoothstep(4.0, 7.0, dz));
   return mix(7.0, uCutA.y, max(room, near) * uCutA.z);
@@ -259,6 +259,7 @@ void Renderer::beginScene(const Camera3D& cam, Vector3 focus, const CutPlane& cu
   SetShaderValue(sh_, loc_.fog, fog, SHADER_UNIFORM_VEC2);
   SetShaderValue(sh_, loc_.fogColor, &atmo.fogColor, SHADER_UNIFORM_VEC3);
   SetShaderValue(sh_, loc_.snap, snap, SHADER_UNIFORM_VEC2);
+  ambient_ = atmo.ambient;
   SetShaderValue(sh_, loc_.ambient, &atmo.ambient, SHADER_UNIFORM_VEC3);
   SetShaderValue(fx_, fxSnap_, snap, SHADER_UNIFORM_VEC2);
 
@@ -278,7 +279,9 @@ void Renderer::beginScene(const Camera3D& cam, Vector3 focus, const CutPlane& cu
   lightObject(focus);
 }
 
-void Renderer::lightObject(Vector3 pos) {
+void Renderer::lightObject(Vector3 pos, float fill) {
+  Vector3 amb = ambient_ * fill;
+  SetShaderValue(sh_, loc_.ambient, &amb, SHADER_UNIFORM_VEC3);
   struct Pick {
     const PointLight* l;
     float w;
