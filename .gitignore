@@ -1,6 +1,34 @@
+# Native build
+build/
+build-*/
+out/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+*.exe
+*.dll
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+.vs/
+.idea/
+
+# Archived JS prototype
+archive/js-prototype/node_modules/
+archive/js-prototype/test-results/
+archive/js-prototype/playwright-report/
+archive/js-prototype/blob-report/
+archive/js-prototype/playwright/.cache/
 node_modules/
 test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
 .DS_Store
+*.user
+e2e-out/
+screenshots/

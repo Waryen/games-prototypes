@@ -6,7 +6,7 @@ The game uses the reusable engine in `../../3d-engine`. All geometry, textures, 
 
 ## Run
 
-From the repository root:
+This is the archived browser prototype. From `archive/js-prototype/`:
 
 ```bash
 node server.js
