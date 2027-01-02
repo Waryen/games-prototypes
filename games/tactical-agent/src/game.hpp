@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-enum class GameMode { Briefing, Play, Pause, Won, Lost, Continue };
+enum class GameMode { Title, Briefing, Play, Pause, Won, Lost, Continue };
 
 enum class Stance { Stand, Crouch, Crawl };
 
@@ -88,6 +88,7 @@ class Game {
   int kills() const { return kills_; }
   float missionTime() const { return missionTime_; }
   bool testMode() const { return testMode_; }
+  bool quitRequested() const { return quit_; }
   eng::Input& input() { return input_; }
   FactoryLevel& level() { return level_; }
 
@@ -100,6 +101,7 @@ class Game {
   void damage(float n);
   std::string dumpState() const;
   void tickAudio() { audio_.update(); }
+  void closeupCamera(bool guard);
 
  private:
   void buildWorld();
@@ -126,12 +128,18 @@ class Game {
   void drawRadar(int x, int y, int size);
   void drawBriefing();
   void drawCodecPortrait(int x, int y, int who);
+  void drawTitle();
+  bool inCorridor() const;
   eng::AnimState playerAnim() const;
   float stanceHeight() const;
   float eyeHeight() const;
 
   bool testMode_ = false;
-  GameMode mode_ = GameMode::Briefing;
+  bool quit_ = false;
+  bool closeup_ = false;
+  bool closeupGuard_ = false;
+  GameMode mode_ = GameMode::Title;
+  int overSel_ = 0;
   Phase phase_ = Phase::Infiltrate;
   FactoryLevel level_{};
   Player player_{};
@@ -149,6 +157,7 @@ class Game {
   std::vector<Mesh> wallMeshes_;
   Mesh stairMesh_{}, ventMesh_{}, conveyorMesh_{}, grateMesh_{}, bombMesh_{}, lampMesh_{};
   Mesh railMesh_{}, markerQ_{}, markerE_{}, shadowMesh_{}, pickupAmmo_{}, pickupRation_{}, pickupSupp_{};
+  Mesh ceilLampMesh_{}, pipeMesh_{}, lightPool_{};
   Texture2D floorTex_{}, wallTex_{}, crateTex_{}, metalTex_{}, hazardTex_{}, grateTex_{}, whiteTex_{};
   Texture2D portraitControl_{}, portraitAgent_{};
 

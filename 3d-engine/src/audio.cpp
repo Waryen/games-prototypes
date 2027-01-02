@@ -182,6 +182,19 @@ void Audio::init() {
   sfx_[(int)Sfx::Knock] = soundFromSamples(noiseBurst(0.09f, 0.28f, 9, 0.2f));
   sfx_[(int)Sfx::Empty] = soundFromSamples(tone(180, 0.05f, 0.12f, 1));
   sfx_[(int)Sfx::Reload] = soundFromSamples(tone(340, 0.07f, 0.12f, 1));
+  {
+    auto ring = tone(740, 0.12f, 0.16f, 1);
+    mixInto(ring, tone(980, 0.12f, 0.14f, 1), 2800);
+    mixInto(ring, tone(740, 0.12f, 0.16f, 1), 6200);
+    sfx_[(int)Sfx::CodecRing] = soundFromSamples(ring);
+  }
+  sfx_[(int)Sfx::Yawn] = soundFromSamples(tone(180, 0.28f, 0.08f, 3, -40));
+  {
+    auto sting = tone(620, 0.08f, 0.22f, 1);
+    mixInto(sting, tone(930, 0.10f, 0.22f, 1), 1800);
+    mixInto(sting, tone(1240, 0.16f, 0.20f, 1), 4000);
+    sfx_[(int)Sfx::Alert] = soundFromSamples(sting);
+  }
 
   for (int i = 1; i <= (int)MusicTrack::Evasion; i++) {
     musicWav_[i] = encodeWav(makeMusic((MusicTrack)i), 22050);
@@ -194,7 +207,7 @@ void Audio::init() {
 void Audio::shutdown() {
   if (!ready_) return;
   setMusic(MusicTrack::None);
-  for (int i = 0; i <= (int)Sfx::Reload; i++) UnloadSound(sfx_[i]);
+  for (int i = 0; i <= (int)Sfx::Yawn; i++) UnloadSound(sfx_[i]);
   for (int i = 1; i <= (int)MusicTrack::Evasion; i++)
     if (musicLoaded_[i]) UnloadMusicStream(music_[i]);
   CloseAudioDevice();

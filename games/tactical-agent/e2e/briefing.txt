@@ -1,5 +1,8 @@
-# Dismiss the codec briefing with Enter.
+# Leave the title screen, then dismiss the codec briefing.
 frames 4
+assert_mode title
+key enter
+frames 2
 assert_mode briefing
 key enter
 key enter

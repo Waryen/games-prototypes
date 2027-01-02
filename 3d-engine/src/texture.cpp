@@ -41,10 +41,10 @@ Texture2D makeConcreteTex(int size, unsigned seed) {
   for (int y = 0; y < size; y++) {
     for (int x = 0; x < size; x++) {
       float n = rngf(s);
-      int v = 96 + (int)(n * 30);
-      if (((x / 8) + (y / 8)) % 2 == 0) v -= 6;
-      if (n > 0.92f) v -= 18;
-      Color c{clampb(v), clampb(v + 1), clampb(v - 2), 255};
+      int v = 78 + (int)(n * 22);
+      if (((x / 8) + (y / 8)) % 2 == 0) v -= 5;
+      if (n > 0.92f) v -= 14;
+      Color c{clampb(v - 6), clampb(v + 2), clampb(v + 6), 255};
       ImageDrawPixel(&img, x, y, c);
     }
   }
@@ -57,13 +57,13 @@ Texture2D makeRustMetalTex(int size, unsigned seed) {
   for (int y = 0; y < size; y++) {
     for (int x = 0; x < size; x++) {
       float n = rngf(s);
-      int r = 70 + (int)(n * 20);
+      int r = 58 + (int)(n * 16);
       int g = 68 + (int)(n * 16);
-      int b = 62 + (int)(n * 12);
-      if (n > 0.78f) {
-        r = 118 + (int)(rngf(s) * 40);
-        g = 58 + (int)(rngf(s) * 20);
-        b = 28;
+      int b = 74 + (int)(n * 14);
+      if (n > 0.86f) {
+        r = 92;
+        g = 78;
+        b = 58;
       }
       if ((x % 16) == 0 || (y % 16) == 0) {
         r -= 12;
@@ -77,19 +77,24 @@ Texture2D makeRustMetalTex(int size, unsigned seed) {
 }
 
 Texture2D makeCrateTex(int size, unsigned seed) {
-  Image img = GenImageColor(size, size, Color{122, 84, 42, 255});
+  Image img = GenImageColor(size, size, Color{78, 86, 74, 255});
   unsigned s = seed ? seed : 11;
   for (int y = 0; y < size; y++) {
     for (int x = 0; x < size; x++) {
-      int plank = y / (size / 4);
       float n = rngf(s);
-      int r = 110 + plank * 6 + (int)(n * 18);
-      int g = 74 + plank * 4 + (int)(n * 12);
-      int b = 36 + (int)(n * 8);
-      if (y % (size / 4) == 0 || x == 0 || x == size - 1) {
-        r -= 30;
-        g -= 22;
-        b -= 12;
+      int r = 62 + (int)(n * 14);
+      int g = 72 + (int)(n * 14);
+      int b = 60 + (int)(n * 10);
+      if (x < 3 || y < 3 || x > size - 4 || y > size - 4) {
+        r -= 16;
+        g -= 16;
+        b -= 14;
+      }
+      // Stencil block, original marking rather than a copied logo.
+      if (x > size / 4 && x < size * 3 / 4 && y > size / 3 && y < size / 2) {
+        r = 168;
+        g = 164;
+        b = 120;
       }
       ImageDrawPixel(&img, x, y, Color{clampb(r), clampb(g), clampb(b), 255});
     }
@@ -116,9 +121,9 @@ Texture2D makeFloorTex(int size, unsigned seed) {
   for (int y = 0; y < size; y++) {
     for (int x = 0; x < size; x++) {
       float n = rngf(s);
-      int v = 70 + (int)(n * 18);
-      if (x % tile == 0 || y % tile == 0) v -= 16;
-      ImageDrawPixel(&img, x, y, Color{clampb(v), clampb(v + 2), clampb(v - 3), 255});
+      int v = 52 + (int)(n * 14);
+      if (x % tile == 0 || y % tile == 0) v -= 12;
+      ImageDrawPixel(&img, x, y, Color{clampb(v - 4), clampb(v + 2), clampb(v + 4), 255});
     }
   }
   return texFromImage(img, true);

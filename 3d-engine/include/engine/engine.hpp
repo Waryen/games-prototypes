@@ -160,6 +160,9 @@ class CameraRig {
   CameraRig();
   void snapHigh(Vector3 focus);
   void followHigh(Vector3 focus, float dt, float lag = 7.5f);
+  void followClose(Vector3 focus, float dt, float lag = 8.0f);
+  void wallHugView(Vector3 focus, Vector3 wallNormal, float peek, float dt);
+  void corridorView(Vector3 focus, float yaw, float dt);
   void firstPerson(Vector3 eye, float yaw, float pitch);
   void setRoomShot(Vector3 pos, Vector3 target, float dt, float lag = 4.0f);
 };
@@ -208,7 +211,8 @@ class Renderer {
 };
 
 // ---------- animation ----------
-enum class AnimState { Idle, Walk, Run, Crouch, Crawl, Aim, Shoot, Hit, Death };
+enum class AnimState { Idle, Walk, Run, Crouch, Crawl, Aim, Shoot, Hit, Death, WallHug, Look, Yawn };
+enum class CharacterRole { Operative, Guard };
 
 struct CharacterPalette {
   Color suit{40, 70, 110, 255};
@@ -220,22 +224,28 @@ struct CharacterPalette {
 
 class CharacterRig {
  public:
-  void build(const CharacterPalette& pal);
+  void build(const CharacterPalette& pal, CharacterRole role = CharacterRole::Operative);
   void unload();
   void update(float dt, AnimState state, float moveSpeed);
   void draw(Renderer& renderer, Vector3 feet, float yaw, bool visible = true, float scale = 1.0f);
   float height() const { return height_; }
+  int triangleCount() const { return tris_; }
 
  private:
   CharacterPalette pal_{};
-  Mesh torso_{}, head_{}, pelvis_{}, arm_{}, forearm_{}, thigh_{}, shin_{}, boot_{}, hair_{};
-  Texture2D suitTex_{};
+  CharacterRole role_ = CharacterRole::Operative;
+  Mesh pelvis_{}, torso_{}, neck_{}, head_{}, upperArm_{}, forearm_{}, hand_{};
+  Mesh thigh_{}, shin_{}, boot_{}, joint_{}, bandana_{}, tail_{}, strap_{}, pouch_{}, holster_{};
+  Mesh helmet_{}, goggle_{}, vest_{}, rifle_{}, pistol_{};
+  Texture2D suitTex_{}, faceTex_{}, gearTex_{};
   float time_ = 0;
   float height_ = 1.72f;
+  float idlePhase_ = 0;
   AnimState state_ = AnimState::Idle;
   float deathT_ = 0;
   float shootT_ = 0;
   float hitT_ = 0;
+  int tris_ = 0;
 };
 
 // ---------- audio ----------
@@ -255,7 +265,9 @@ enum class Sfx {
   Explosion,
   Knock,
   Empty,
-  Reload
+  Reload,
+  CodecRing,
+  Yawn
 };
 
 enum class MusicTrack { None, Infiltration, Caution, Alert, Evasion };
@@ -274,7 +286,7 @@ class Audio {
   bool ready_ = false;
   bool muted_ = false;
   MusicTrack current_ = MusicTrack::None;
-  Sound sfx_[(int)Sfx::Reload + 1]{};
+  Sound sfx_[(int)Sfx::Yawn + 1]{};
   Music music_[(int)MusicTrack::Evasion + 1]{};
   bool musicLoaded_[(int)MusicTrack::Evasion + 1]{};
   std::vector<unsigned char> musicWav_[(int)MusicTrack::Evasion + 1];
@@ -303,6 +315,8 @@ class Input {
 };
 
 // ---------- HUD ----------
+void hudInit();
+void hudShutdown();
 void hudRect(int x, int y, int w, int h, Color c);
 void hudRectLines(int x, int y, int w, int h, Color c);
 void hudText(const char* text, int x, int y, int size, Color c);

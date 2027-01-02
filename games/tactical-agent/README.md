@@ -85,7 +85,8 @@ python3 games/tactical-agent/e2e/run_e2e.py ./build/bin/tactical-agent
 
 ## Design notes
 
-- Camera is a high follow camera with a first-person toggle, closer to MGS framing than the archived browser prototype.
+- Camera is a close high-angle follow camera, with corridor, wall-hug peek, and first-person views.
+- Characters are procedural low-poly humanoids with a sneaking-suit operative and arctic-camo guards, UV-mapped painted textures, and jointed animation.
 - Rendering uses a 320x240 framebuffer, nearest upscale, vertex snapping, affine textures, dithering, and 15-bit color.
 - Guards patrol with A* pathfinding, see with vision cones and line of sight, hear footsteps and gunfire, and move through suspicion, alert, search, evasion, and caution.
 - The factory has two routes to the bomb: catwalks over the floor, and west vents that force a crawl.

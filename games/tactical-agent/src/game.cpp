@@ -36,12 +36,14 @@ void Game::init(bool testMode) {
   rs.internalW = 320;
   rs.internalH = 240;
   rs.psx = true;
-  rs.fogNear = 14.0f;
-  rs.fogFar = 38.0f;
-  rs.clear = Color{22, 24, 26, 255};
-  rs.fogColor = {0.12f, 0.13f, 0.14f};
-  rs.ambient = {0.40f, 0.42f, 0.44f};
+  rs.fogNear = 8.0f;
+  rs.fogFar = 24.0f;
+  rs.clear = Color{10, 14, 16, 255};
+  rs.fogColor = {0.07f, 0.10f, 0.11f};
+  rs.ambient = {0.22f, 0.26f, 0.28f};
+  rs.lightDir = {0.25f, 0.82f, 0.35f};
   renderer_.init(rs);
+  hudInit();
   audio_.init();
   portraitControl_ = makePortrait(false);
   portraitAgent_ = makePortrait(true);
@@ -75,6 +77,9 @@ void Game::shutdown() {
   UnloadMesh(pickupAmmo_);
   UnloadMesh(pickupRation_);
   UnloadMesh(pickupSupp_);
+  UnloadMesh(ceilLampMesh_);
+  UnloadMesh(pipeMesh_);
+  UnloadMesh(lightPool_);
   UnloadTexture(floorTex_);
   UnloadTexture(wallTex_);
   UnloadTexture(crateTex_);
@@ -85,6 +90,7 @@ void Game::shutdown() {
   UnloadTexture(portraitControl_);
   UnloadTexture(portraitAgent_);
   renderer_.shutdown();
+  hudShutdown();
   audio_.shutdown();
 }
 
@@ -119,19 +125,31 @@ void Game::buildWorld() {
   bombMesh_ = makeBox(1.15f, 0.7f, 0.9f, Color{70, 60, 46, 255}, 1.0f);
   lampMesh_ = makeBox(0.28f, 0.18f, 0.28f, Color{255, 40, 24, 255}, 1.0f);
   railMesh_ = makeBox(FactoryLevel::CELL, 0.08f, 0.08f, Color{120, 110, 90, 255}, 1.0f);
-  markerQ_ = makeMarker();
   markerE_ = makeMarker();
+  {
+    eng::MeshBuilder qb;
+    eng::mbBox(qb, {0, 0.34f, 0}, {0.22f, 0.08f, 0.08f}, Color{255, 220, 80, 255});
+    eng::mbBox(qb, {0.08f, 0.22f, 0}, {0.08f, 0.16f, 0.08f}, Color{255, 220, 80, 255});
+    eng::mbBox(qb, {0, 0.12f, 0}, {0.16f, 0.08f, 0.08f}, Color{255, 220, 80, 255});
+    eng::mbBox(qb, {0, 0.02f, 0}, {0.08f, 0.08f, 0.08f}, Color{255, 220, 80, 255});
+    markerQ_ = eng::mbUpload(qb);
+  }
   shadowMesh_ = makePlane(0.85f, 0.85f, Color{12, 12, 12, 255}, 1.0f);
   pickupAmmo_ = makeBox(0.35f, 0.22f, 0.28f, Color{180, 160, 60, 255}, 1.0f);
   pickupRation_ = makeBox(0.32f, 0.18f, 0.32f, Color{70, 140, 80, 255}, 1.0f);
   pickupSupp_ = makeBox(0.18f, 0.18f, 0.55f, Color{40, 40, 44, 255}, 1.0f);
 
+  ceilLampMesh_ = makeBox(0.16f, 0.08f, 0.16f, Color{210, 150, 80, 255});
+  pipeMesh_ = makeCylinder(0.12f, 3.2f, 8, Color{70, 86, 90, 255});
+  lightPool_ = makePlane(1.5f, 1.5f, Color{120, 90, 50, 255});
+
   CharacterPalette spy;
-  spy.suit = Color{58, 96, 148, 255};
+  spy.suit = Color{62, 86, 112, 255};
   spy.skin = Color{198, 156, 122, 255};
-  spy.accent = Color{24, 28, 40, 255};
-  spy.vest = Color{30, 48, 78, 255};
-  playerRig_.build(spy);
+  spy.accent = Color{58, 78, 62, 255};
+  spy.boot = Color{22, 24, 28, 255};
+  spy.vest = Color{32, 42, 54, 255};
+  playerRig_.build(spy, CharacterRole::Operative);
 }
 
 void Game::resetActors() {
@@ -140,10 +158,11 @@ void Game::resetActors() {
   player_.yaw = 0;
   guards_.clear();
   CharacterPalette gp;
-  gp.suit = Color{148, 154, 78, 255};
-  gp.skin = Color{176, 140, 108, 255};
-  gp.accent = Color{48, 50, 36, 255};
-  gp.vest = Color{86, 90, 48, 255};
+  gp.suit = Color{196, 198, 188, 255};
+  gp.skin = Color{176, 160, 140, 255};
+  gp.accent = Color{120, 124, 118, 255};
+  gp.boot = Color{48, 50, 48, 255};
+  gp.vest = Color{92, 98, 90, 255};
   for (size_t i = 0; i < level_.guards.size(); i++) {
     Guard g;
     g.id = level_.guards[i].id;
@@ -151,7 +170,7 @@ void Game::resetActors() {
     g.yaw = level_.guards[i].yaw;
     g.waypoints = level_.guards[i].waypoints;
     g.wait = 0.3f + i * 0.08f;
-    g.rig.build(gp);
+    g.rig.build(gp, CharacterRole::Guard);
     guards_.push_back(std::move(g));
   }
   for (auto& p : level_.pickups) p.taken = false;
@@ -165,7 +184,8 @@ void Game::resetActors() {
   noises_.clear();
   message_.clear();
   loseReason_.clear();
-  if (testMode_) mode_ = GameMode::Play;
+  mode_ = testMode_ ? GameMode::Play : GameMode::Title;
+  quit_ = false;
 }
 
 void Game::restart(bool keepBriefingSkip) {
@@ -174,7 +194,7 @@ void Game::restart(bool keepBriefingSkip) {
   camera_.snapHigh(player_.pos);
   if (keepBriefingSkip || testMode_) skipBriefing();
   else {
-    mode_ = GameMode::Briefing;
+    mode_ = GameMode::Title;
     briefingIndex_ = 0;
     briefingChars_ = 0;
     audio_.setMusic(MusicTrack::None);
@@ -243,6 +263,7 @@ std::string Game::dumpState() const {
   else if (mode_ == GameMode::Won) mode = "won";
   else if (mode_ == GameMode::Lost) mode = "lost";
   else if (mode_ == GameMode::Continue) mode = "continue";
+  else if (mode_ == GameMode::Title) mode = "title";
   const char* phase = "infiltrate";
   if (phase_ == Phase::Caution) phase = "caution";
   else if (phase_ == Phase::Alert) phase = "alert";
@@ -633,9 +654,11 @@ void Game::updatePlayer(float dt) {
   updatePickups();
 
   AnimState st = playerAnim();
-  if (moving > 0.05f && p.stance == Stance::Stand) st = sneak ? AnimState::Walk : AnimState::Run;
+  if (p.hugging) st = AnimState::WallHug;
+  else if (moving > 0.05f && p.stance == Stance::Stand) st = sneak ? AnimState::Walk : AnimState::Run;
   else if (moving > 0.05f && p.stance == Stance::Crouch) st = AnimState::Crouch;
   else if (moving > 0.05f && p.stance == Stance::Crawl) st = AnimState::Crawl;
+  else if (p.aiming) st = AnimState::Aim;
   playerRig_.update(dt, st, moving * speed);
 }
 
@@ -699,9 +722,10 @@ void Game::updateGuards(float dt) {
     }
 
     AnimState st = AnimState::Walk;
-    if (g.state == GuardState::Alert) st = AnimState::Run;
-    else if (g.state == GuardState::Suspicious) st = AnimState::Idle;
+    if (g.state == GuardState::Alert) st = AnimState::Aim;
+    else if (g.state == GuardState::Suspicious) st = AnimState::Look;
     else if (g.state == GuardState::Search) st = AnimState::Walk;
+    else if (g.wait > 0.2f) st = (!closeup_ && (int)(g.markerBob * 0.35f) % 7 == 0) ? AnimState::Yawn : AnimState::Look;
     g.rig.update(dt, st, 1.5f);
   }
 }
@@ -755,6 +779,16 @@ void Game::update(float dt) {
   if (input_.pressed(KEY_F11) || (input_.down(KEY_LEFT_ALT) && input_.pressed(KEY_ENTER))) ToggleFullscreen();
   if (input_.pressed(KEY_F2)) renderer_.setCrt(!renderer_.crt());
 
+  if (mode_ == GameMode::Title) {
+    if (input_.pressed(KEY_ENTER) || input_.pressed(KEY_SPACE)) {
+      mode_ = GameMode::Briefing;
+      briefingIndex_ = 0;
+      briefingChars_ = 0;
+      audio_.play(Sfx::CodecRing);
+    }
+    camera_.followHigh(player_.pos, dt, 3.0f);
+    return;
+  }
   if (mode_ == GameMode::Briefing) {
     updateBriefing(dt);
     camera_.followHigh(player_.pos, dt, 3.0f);
@@ -765,7 +799,13 @@ void Game::update(float dt) {
     return;
   }
   if (mode_ == GameMode::Continue) {
+    if (input_.pressed(KEY_UP) || input_.pressed(KEY_W) || input_.pressed(KEY_DOWN) || input_.pressed(KEY_S))
+      overSel_ = 1 - overSel_;
     if (input_.pressed(KEY_ENTER) || input_.pressed(KEY_SPACE)) {
+      if (overSel_ == 1) {
+        quit_ = true;
+        return;
+      }
       continues_++;
       player_.alive = true;
       player_.health = 100;
@@ -813,16 +853,72 @@ void Game::update(float dt) {
   bombBlink_ += dt;
   radarSweep_ += dt * 2.4f;
 
-  if (player_.firstPerson) {
-    camera_.firstPerson({player_.pos.x, eyeHeight(), player_.pos.z}, player_.yaw, player_.pitch);
-  } else {
+  if (closeup_) {
     Vector3 focus = player_.pos;
-    if (player_.hugging || std::fabs(player_.peek) > 0.02f) {
-      focus.x += -player_.hugNormal.z * player_.peek;
-      focus.z += player_.hugNormal.x * player_.peek;
+    float yaw = player_.yaw;
+    if (closeupGuard_) {
+      for (const auto& g : guards_) {
+        if (g.id == "warehouse") {
+          focus = g.pos;
+          yaw = g.yaw;
+        }
+      }
     }
-    camera_.followHigh(focus, dt);
+    float fx = std::sin(yaw), fz = std::cos(yaw);
+    auto blocked = [&](Vector3 p) {
+      for (const auto& box : level_.walls) {
+        if (p.x > box.min.x - 0.2f && p.x < box.max.x + 0.2f && p.z > box.min.z - 0.2f && p.z < box.max.z + 0.2f &&
+            p.y > box.min.y && p.y < box.max.y)
+          return true;
+      }
+      return false;
+    };
+    Vector3 candidates[4] = {
+        {focus.x + fx * 3.3f + fz * 1.0f, focus.y + 1.48f, focus.z + fz * 3.3f - fx * 1.0f},
+        {focus.x + fx * 3.3f - fz * 1.0f, focus.y + 1.48f, focus.z + fz * 3.3f + fx * 1.0f},
+        {focus.x + fx * 3.6f, focus.y + 1.42f, focus.z + fz * 3.6f},
+        {focus.x - fx * 3.2f, focus.y + 1.50f, focus.z - fz * 3.2f},
+    };
+    camera_.cam.position = candidates[2];
+    for (const Vector3& c : candidates) {
+      if (!blocked(c)) {
+        camera_.cam.position = c;
+        break;
+      }
+    }
+    camera_.cam.target = {focus.x, focus.y + 1.08f, focus.z};
+    camera_.cam.fovy = 36.0f;
+  } else if (player_.firstPerson) {
+    camera_.firstPerson({player_.pos.x, eyeHeight(), player_.pos.z}, player_.yaw, player_.pitch);
+  } else if (player_.hugging) {
+    camera_.wallHugView(player_.pos, player_.hugNormal, player_.peek, dt);
+  } else if (inCorridor()) {
+    camera_.corridorView(player_.pos, player_.yaw, dt);
+  } else {
+    camera_.followClose(player_.pos, dt);
   }
+}
+
+bool Game::inCorridor() const {
+  int walls = 0;
+  const float dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+  for (auto& d : dirs) {
+    for (float t = 0.6f; t < 2.4f; t += 0.4f) {
+      Vector3 p{player_.pos.x + d[0] * t, player_.pos.y + 0.8f, player_.pos.z + d[1] * t};
+      bool hit = false;
+      for (const auto& box : level_.walls) {
+        if (pointInAABB(p, box)) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        walls++;
+        break;
+      }
+    }
+  }
+  return walls >= 2;
 }
 
 void Game::drawWorld() {
@@ -854,6 +950,39 @@ void Game::drawWorld() {
     e.hasMesh = true;
     e.position = {c.x, 0.08f, c.z};
     renderer_.drawEntity(e);
+  }
+
+  // Ceiling lamps and warm floor pools.
+  for (int r = 2; r < level_.rows - 1; r += 4) {
+    for (int c = 2; c < level_.cols - 1; c += 5) {
+      if (level_.at(c, r) == '#') continue;
+      Vector3 p = cellCenter(c, r);
+      Entity lamp;
+      lamp.mesh = ceilLampMesh_;
+      lamp.texture = whiteTex_;
+      lamp.hasMesh = true;
+      lamp.unlit = true;
+      lamp.position = {p.x, 2.55f, p.z};
+      lamp.tint = Color{170, 120, 64, 255};
+      renderer_.drawEntity(lamp);
+      Entity pool;
+      pool.mesh = lightPool_;
+      pool.texture = whiteTex_;
+      pool.hasMesh = true;
+      pool.unlit = true;
+      pool.position = {p.x, 0.03f, p.z};
+      pool.tint = Color{90, 70, 40, 255};
+      renderer_.drawEntity(pool);
+    }
+  }
+  for (int i = 0; i < 6; i++) {
+    Entity pipe;
+    pipe.mesh = pipeMesh_;
+    pipe.texture = metalTex_;
+    pipe.hasMesh = true;
+    pipe.position = {4.2f, 2.45f, 3.2f + i * 0.35f};
+    pipe.roll = 1.57f;
+    renderer_.drawEntity(pipe);
   }
 
   for (size_t i = 0; i < level_.walls.size(); i++) {
@@ -895,6 +1024,35 @@ void Game::drawWorld() {
     e.hasMesh = true;
     e.position = {t.x, 1.15f, t.z};
     renderer_.drawEntity(e);
+  }
+  // Hangar truck silhouette beside the tanks.
+  {
+    Entity cab;
+    cab.mesh = machineMesh_;
+    cab.texture = metalTex_;
+    cab.hasMesh = true;
+    cab.position = {49.2f, 0.85f, 19.4f};
+    cab.scale = {0.7f, 0.55f, 0.85f};
+    cab.tint = Color{120, 128, 124, 255};
+    renderer_.drawEntity(cab);
+    Entity bed = cab;
+    bed.position = {51.1f, 0.72f, 19.4f};
+    bed.scale = {1.15f, 0.42f, 0.9f};
+    renderer_.drawEntity(bed);
+    Entity wheel;
+    wheel.mesh = tankMesh_;
+    wheel.texture = metalTex_;
+    wheel.hasMesh = true;
+    wheel.tint = Color{28, 30, 30, 255};
+    wheel.scale = {0.38f, 0.16f, 0.38f};
+    wheel.position = {49.4f, 0.28f, 18.7f};
+    renderer_.drawEntity(wheel);
+    wheel.position.z = 20.1f;
+    renderer_.drawEntity(wheel);
+    wheel.position = {51.6f, 0.28f, 18.7f};
+    renderer_.drawEntity(wheel);
+    wheel.position.z = 20.1f;
+    renderer_.drawEntity(wheel);
   }
   for (const auto& c : level_.catwalks) {
     Entity e;
@@ -992,12 +1150,14 @@ void Game::drawWorld() {
     g.rig.draw(renderer_, g.pos, g.yaw, true);
     if (g.alive && (g.state == GuardState::Suspicious || g.state == GuardState::Alert || g.state == GuardState::Search)) {
       Entity mk;
-      mk.mesh = markerQ_;
+      mk.mesh = g.state == GuardState::Suspicious ? markerQ_ : markerE_;
       mk.texture = whiteTex_;
       mk.hasMesh = true;
       mk.unlit = true;
-      mk.position = {g.pos.x, g.pos.y + 2.35f + std::sin(g.markerBob * 6.0f) * 0.05f, g.pos.z};
-      mk.tint = g.state == GuardState::Suspicious ? Color{255, 210, 50, 255} : Color{255, 50, 40, 255};
+      float pop = g.state == GuardState::Suspicious ? 1.0f : 1.25f;
+      mk.position = {g.pos.x, g.pos.y + 2.15f + std::sin(g.markerBob * 8.0f) * 0.06f, g.pos.z};
+      mk.scale = {pop, pop, pop};
+      mk.tint = g.state == GuardState::Suspicious ? Color{255, 220, 70, 255} : Color{255, 48, 36, 255};
       renderer_.drawEntity(mk);
     }
   }
@@ -1023,12 +1183,19 @@ void Game::drawWorld() {
 
 void Game::drawRadar(int x, int y, int size) {
   bool jam = phase_ == Phase::Alert || phase_ == Phase::Evasion;
-  hudRect(x, y, size, size, jam ? Color{40, 8, 8, 210} : Color{8, 16, 12, 210});
-  hudRectLines(x, y, size, size, jam ? Color{170, 50, 50, 255} : Color{106, 138, 85, 255});
+  hudRect(x, y, size, size, jam ? Color{8, 18, 16, 220} : Color{4, 18, 16, 220});
+  hudRectLines(x, y, size, size, Color{60, 170, 130, 255});
   if (jam) {
-    hudTextCenter("RADAR JAMMED", x + size / 2, y + size / 2 - 6, 10, Color{255, 106, 85, 255});
+    for (int i = 0; i < 90; i++) {
+      int sx = x + (int)(GetRandomValue(0, size - 2));
+      int sy = y + (int)(GetRandomValue(0, size - 2));
+      DrawRectangle(sx, sy, 2, 2, Color{80, 200, 150, (unsigned char)GetRandomValue(40, 160)});
+    }
+    hudTextCenter("JAMMING", x + size / 2, y + size / 2 - 6, 8, Color{140, 230, 180, 255});
     return;
   }
+  for (int gx = 0; gx <= 4; gx++) DrawLine(x + gx * size / 4, y, x + gx * size / 4, y + size, Color{30, 80, 64, 120});
+  for (int gy = 0; gy <= 4; gy++) DrawLine(x, y + gy * size / 4, x + size, y + gy * size / 4, Color{30, 80, 64, 120});
   float sx = (float)size / level_.width;
   float sz = (float)size / level_.depth;
   for (const AABB& w : level_.walls) {
@@ -1063,75 +1230,76 @@ void Game::drawRadar(int x, int y, int size) {
 
 void Game::drawCodecPortrait(int x, int y, int who) {
   Texture2D tex = who == 0 ? portraitControl_ : portraitAgent_;
-  DrawTextureEx(tex, Vector2{(float)x, (float)y}, 0, 2.0f, WHITE);
-  DrawRectangleLines(x, y, 128, 128, Color{125, 154, 88, 255});
+  DrawTextureEx(tex, Vector2{(float)x, (float)y}, 0, 1.7f, Color{180, 255, 190, 255});
+  DrawRectangleLines(x, y, 163, 163, Color{90, 200, 120, 255});
+}
+
+void Game::drawTitle() {
+  int w = GetScreenWidth();
+  int h = GetScreenHeight();
+  hudRect(0, 0, w, h, Color{4, 10, 8, 200});
+  hudTextCenter("TACTICAL AGENT", w / 2, h / 2 - 70, 40, Color{170, 230, 180, 255});
+  hudTextCenter("INFILTRATION", w / 2, h / 2 - 20, 16, Color{90, 170, 120, 255});
+  hudTextCenter("PRESS ENTER", w / 2, h / 2 + 40, 16, Color{140, 210, 150, 255});
+  hudTextCenter("140.85", w / 2, h / 2 + 80, 16, Color{70, 140, 100, 255});
 }
 
 void Game::drawBriefing() {
   int w = GetScreenWidth();
   int h = GetScreenHeight();
-  hudRect(0, 0, w, h, Color{2, 6, 4, 210});
-  int boxW = std::min(820, w - 40);
-  int boxH = 300;
+  hudRect(0, 0, w, h, Color{2, 10, 6, 230});
+  for (int y = 0; y < h; y += 3) DrawRectangle(0, y, w, 1, Color{0, 0, 0, 50});
+  drawCodecPortrait(36, h / 2 - 80, 0);
+  drawCodecPortrait(w - 200, h / 2 - 80, 1);
+  hudTextCenter("140.85", w / 2, 48, 32, Color{120, 230, 150, 255});
+  hudTextCenter("PTT", w / 2, 88, 16, Color{70, 160, 100, 255});
+  int boxW = std::min(520, w - 420);
+  int boxH = 180;
   int x = (w - boxW) / 2;
-  int y = (h - boxH) / 2;
-  hudRect(x, y, boxW, boxH, Color{7, 17, 12, 255});
-  hudRectLines(x, y, boxW, boxH, Color{125, 154, 88, 255});
-  hudText("SECURE CHANNEL  140.85", x + 16, y + 12, 16, Color{143, 191, 98, 255});
+  int y = h / 2 - 20;
+  hudRect(x, y, boxW, boxH, Color{4, 18, 12, 240});
+  hudRectLines(x, y, boxW, boxH, Color{80, 190, 120, 255});
   const BriefPage& page = BRIEFING[briefingIndex_];
-  bool agent = std::strcmp(page.from, "AGENT") == 0;
-  drawCodecPortrait(x + 16, y + 44, agent ? 1 : 0);
-  hudText(page.from, x + 160, y + 48, 18, Color{214, 226, 184, 255});
+  hudText(page.from, x + 14, y + 12, 16, Color{150, 230, 170, 255});
   std::string shown(page.text, page.text + (int)std::min(briefingChars_, (float)std::strlen(page.text)));
-  hudWrap(shown.c_str(), x + 160, y + 78, boxW - 200, 16, 22, Color{197, 210, 176, 255});
-  hudText("ENTER / SPACE to continue", x + 16, y + boxH - 28, 14, Color{125, 154, 88, 255});
-  hudText("WASD move  SHIFT walk  C crouch/crawl  SPACE fire  E disarm  F knock  V view  TAB pause", x + 16,
-          y + boxH - 50, 12, Color{154, 170, 136, 255});
+  hudWrap(shown.c_str(), x + 14, y + 40, boxW - 28, 16, 20, Color{170, 230, 180, 255});
+  hudText("ENTER / SPACE", x + 14, y + boxH - 24, 8, Color{80, 170, 110, 255});
 }
 
 void Game::drawHud() {
   int w = GetScreenWidth();
   int h = GetScreenHeight();
   const Player& p = player_;
-  hudRect(0, 0, w, 34, Color{6, 10, 8, 190});
   char buf[128];
-  int hx = 12;
-  hudText("TACTICAL AGENT", hx, 8, 16, Color{214, 226, 184, 255});
-  hx += hudTextWidth("TACTICAL AGENT", 16) + 18;
-  std::snprintf(buf, sizeof(buf), "HP %d", (int)std::ceil(p.health));
-  hudText(buf, hx, 9, 16, p.health > 30 ? Color{207, 232, 168, 255} : Color{224, 112, 96, 255});
-  hx += hudTextWidth(buf, 16) + 16;
-  std::snprintf(buf, sizeof(buf), "AMMO %d%s", p.ammo, p.suppressor ? " SUP" : "");
-  hudText(buf, hx, 9, 16, Color{214, 226, 184, 255});
-  hx += hudTextWidth(buf, 16) + 16;
-  int mm = (int)timeLeft_ / 60;
-  int ss = (int)timeLeft_ % 60;
-  std::snprintf(buf, sizeof(buf), "TIME %02d:%02d", mm, ss);
-  hudText(buf, hx, 9, 16, timeLeft_ < 60 ? Color{224, 112, 96, 255} : Color{214, 226, 184, 255});
-  hx += hudTextWidth(buf, 16) + 16;
-  const char* st = "INFILTRATE";
-  Color sc = Color{159, 190, 120, 255};
-  if (phase_ == Phase::Caution) {
-    st = "CAUTION";
-    sc = Color{220, 190, 70, 255};
-  } else if (phase_ == Phase::Alert) {
-    st = "ALERT";
-    sc = Color{255, 106, 85, 255};
-  } else if (phase_ == Phase::Evasion) {
-    st = "EVASION";
-    sc = Color{255, 160, 70, 255};
+
+  if (mode_ == GameMode::Play || mode_ == GameMode::Pause) {
+    hudText("AGENT", 16, 12, 16, Color{180, 230, 190, 255});
+    hudText("LIFE", 16, 32, 8, Color{120, 190, 140, 255});
+    hudRect(16, 46, 160, 12, Color{10, 24, 18, 220});
+    int lifeW = (int)(156 * clampf(p.health / 100.0f, 0, 1));
+    hudRect(18, 48, lifeW, 8, p.health > 30 ? Color{70, 200, 120, 255} : Color{210, 70, 60, 255});
+    hudRectLines(16, 46, 160, 12, Color{80, 160, 110, 255});
+
+    drawRadar(w - 164, 16, 148);
+
+    if (phase_ == Phase::Alert || phase_ == Phase::Evasion) {
+      const char* label = phase_ == Phase::Alert ? "ALERT" : "EVASION";
+      std::snprintf(buf, sizeof(buf), "%s  %02d", label, (int)std::ceil(phaseTimer_));
+      hudTextCenter(buf, w / 2, 18, 24, phase_ == Phase::Alert ? Color{255, 70, 60, 255} : Color{255, 170, 70, 255});
+    }
+
+    hudRect(16, h - 78, 92, 62, Color{6, 16, 12, 210});
+    hudRectLines(16, h - 78, 92, 62, Color{70, 150, 110, 255});
+    hudText("ITEM", 24, h - 72, 8, Color{120, 190, 140, 255});
+    std::snprintf(buf, sizeof(buf), "RATION %d", p.rations);
+    hudText(buf, 24, h - 52, 8, Color{180, 230, 190, 255});
+
+    hudRect(w - 124, h - 78, 108, 62, Color{6, 16, 12, 210});
+    hudRectLines(w - 124, h - 78, 108, 62, Color{70, 150, 110, 255});
+    hudText(p.suppressor ? "SIDEARM S" : "SIDEARM", w - 116, h - 72, 8, Color{120, 190, 140, 255});
+    std::snprintf(buf, sizeof(buf), "%02d/12", p.ammo);
+    hudText(buf, w - 116, h - 50, 16, Color{190, 240, 200, 255});
   }
-  std::snprintf(buf, sizeof(buf), "STATUS %s", st);
-  hudText(buf, hx, 9, 16, sc);
-  hx += hudTextWidth(buf, 16) + 16;
-  const char* stance = p.stance == Stance::Crawl ? "CRAWL" : (p.stance == Stance::Crouch ? "CROUCH" : (p.hugging ? "WALL" : "STAND"));
-  hudText(stance, hx, 9, 16, Color{183, 196, 164, 255});
-
-  if (mode_ == GameMode::Play || mode_ == GameMode::Pause) drawRadar(w - 164, 44, 148);
-
-  hudRect(0, h - 26, w, 26, Color{6, 10, 8, 180});
-  hudText("WASD move  SHIFT walk  C crouch  SPACE fire  E interact  F knock  V view  TAB pause  F11 fullscreen", 12,
-          h - 20, 10, Color{154, 170, 136, 255});
 
   if (p.disarm > 0 && mode_ == GameMode::Play) {
     int bw = 220;
@@ -1142,6 +1310,7 @@ void Game::drawHud() {
   if (messageTimer_ > 0 && mode_ == GameMode::Play) {
     hudTextCenter(message_.c_str(), w / 2, 42, 16, Color{240, 226, 160, 255});
   }
+  if (mode_ == GameMode::Title) drawTitle();
   if (mode_ == GameMode::Briefing) drawBriefing();
   if (mode_ == GameMode::Pause) {
     hudRect(0, 0, w, h, Color{0, 0, 0, 140});
@@ -1150,22 +1319,34 @@ void Game::drawHud() {
   }
   if (mode_ == GameMode::Won) {
     hudRect(0, 0, w, h, Color{0, 0, 0, 160});
-    hudTextCenter("MISSION COMPLETE", w / 2, h / 2 - 48, 28, Color{232, 240, 200, 255});
-    std::snprintf(buf, sizeof(buf), "TIME %d s    ALERTS %d    KILLS %d", (int)missionTime_, alertCount_, kills_);
-    hudTextCenter(buf, w / 2, h / 2 - 8, 16, Color{197, 210, 176, 255});
-    hudTextCenter("Press R to run it again", w / 2, h / 2 + 24, 14, Color{197, 210, 176, 255});
+    hudTextCenter("MISSION COMPLETE", w / 2, h / 2 - 70, 32, Color{180, 240, 190, 255});
+    const char* rank = "ROOKIE";
+    if (alertCount_ == 0 && kills_ == 0) rank = "GHOST";
+    else if (alertCount_ <= 1 && kills_ <= 2) rank = "WOLF";
+    std::snprintf(buf, sizeof(buf), "RANK  %s", rank);
+    hudTextCenter(buf, w / 2, h / 2 - 24, 24, Color{220, 210, 120, 255});
+    std::snprintf(buf, sizeof(buf), "TIME %d    ALERTS %d    KILLS %d", (int)missionTime_, alertCount_, kills_);
+    hudTextCenter(buf, w / 2, h / 2 + 12, 16, Color{170, 220, 180, 255});
+    hudTextCenter("PRESS R", w / 2, h / 2 + 48, 16, Color{120, 180, 140, 255});
   }
   if (mode_ == GameMode::Continue) {
     hudRect(0, 0, w, h, Color{0, 0, 0, 170});
-    hudTextCenter("GAME OVER", w / 2, h / 2 - 40, 28, Color{232, 200, 180, 255});
-    hudTextCenter(loseReason_.c_str(), w / 2, h / 2 - 4, 14, Color{197, 210, 176, 255});
-    hudTextCenter("ENTER continue    R restart", w / 2, h / 2 + 24, 14, Color{197, 210, 176, 255});
+    hudTextCenter("GAME OVER", w / 2, h / 2 - 50, 32, Color{220, 80, 70, 255});
+    hudTextCenter(overSel_ == 0 ? "> CONTINUE" : "  CONTINUE", w / 2, h / 2 + 4, 16,
+                  overSel_ == 0 ? Color{200, 240, 200, 255} : Color{90, 130, 100, 255});
+    hudTextCenter(overSel_ == 1 ? "> EXIT" : "  EXIT", w / 2, h / 2 + 32, 16,
+                  overSel_ == 1 ? Color{200, 240, 200, 255} : Color{90, 130, 100, 255});
   }
   if (mode_ == GameMode::Lost) {
     hudRect(0, 0, w, h, Color{0, 0, 0, 170});
     hudTextCenter("MISSION FAILED", w / 2, h / 2 - 24, 28, Color{232, 200, 180, 255});
     hudTextCenter(loseReason_.c_str(), w / 2, h / 2 + 12, 14, Color{197, 210, 176, 255});
   }
+}
+
+void Game::closeupCamera(bool guard) {
+  closeup_ = true;
+  closeupGuard_ = guard;
 }
 
 void Game::render() {

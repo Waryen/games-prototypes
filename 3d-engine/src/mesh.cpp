@@ -143,8 +143,8 @@ Mesh makeCylinder(float radius, float height, int segs, Color color) {
 
 Mesh makeMarker() {
   MeshBuilder b;
-  mbCone(b, {0, 0, 0}, 0.16f, 0.42f, 6, Color{255, 210, 50, 255});
-  mbBox(b, {0, 0.52f, 0}, {0.08f, 0.22f, 0.08f}, Color{255, 210, 50, 255});
+  mbBox(b, {0, 0.28f, 0}, {0.08f, 0.36f, 0.08f}, Color{255, 220, 80, 255});
+  mbBox(b, {0, 0.04f, 0}, {0.08f, 0.08f, 0.08f}, Color{255, 220, 80, 255});
   return mbUpload(b);
 }
 

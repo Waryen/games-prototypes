@@ -56,7 +56,7 @@ Call `beginScene`, draw entities or meshes, `endScene`, then `present`. HUD is d
 
 ### Animation
 
-`CharacterRig` builds a low-poly hierarchical character and plays idle, walk, run, crouch, crawl, aim, shoot, hit, and death poses.
+`CharacterRig` builds a low-poly hierarchical humanoid (operative or guard) and plays idle, walk, run, crouch, crawl, aim, shoot, hit, death, wall-hug, look, and yawn poses.
 
 ### Collision and queries
 

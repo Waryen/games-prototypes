@@ -1,16 +1,18 @@
 #include "engine/engine.hpp"
 
 Texture2D makePortrait(bool agent) {
-  const int S = 64;
-  Image img = GenImageColor(S, S, Color{8, 18, 14, 255});
-  Color skin = agent ? Color{196, 154, 118, 255} : Color{168, 132, 104, 255};
-  Color hair = agent ? Color{42, 36, 32, 255} : Color{28, 28, 30, 255};
-  Color suit = agent ? Color{36, 62, 96, 255} : Color{48, 56, 44, 255};
-  Color eye = Color{20, 22, 18, 255};
-  // Backdrop scanlines
+  const int S = 96;
+  Image img = GenImageColor(S, S, Color{6, 22, 16, 255});
+  Color skin = agent ? Color{92, 168, 112, 255} : Color{78, 150, 104, 255};
+  Color hair = agent ? Color{28, 70, 48, 255} : Color{20, 52, 40, 255};
+  Color suit = agent ? Color{24, 78, 62, 255} : Color{30, 64, 52, 255};
+  Color hi = Color{150, 220, 160, 255};
   for (int y = 0; y < S; y++) {
     for (int x = 0; x < S; x++) {
-      if ((y & 1) == 0) ImageDrawPixel(&img, x, y, Color{10, 24, 18, 255});
+      int v = ((x * 13 + y * 7) & 7);
+      Color c = (y & 1) ? Color{8, 28, 20, 255} : Color{10, 34, 24, 255};
+      if (v == 0) c = Color{12, 40, 28, 255};
+      ImageDrawPixel(&img, x, y, c);
     }
   }
   auto fill = [&](int x0, int y0, int x1, int y1, Color c) {
@@ -18,19 +20,24 @@ Texture2D makePortrait(bool agent) {
       for (int x = x0; x < x1; x++)
         if (x >= 0 && y >= 0 && x < S && y < S) ImageDrawPixel(&img, x, y, c);
   };
-  fill(18, 40, 46, 64, suit);
-  fill(22, 16, 42, 42, skin);
-  fill(20, 12, 44, 22, hair);
-  fill(18, 18, 22, 34, hair);
-  fill(42, 18, 46, 34, hair);
-  fill(26, 26, 30, 29, eye);
-  fill(34, 26, 38, 29, eye);
-  fill(30, 32, 34, 34, Color{150, 100, 80, 255});
-  fill(27, 36, 37, 38, Color{120, 70, 60, 255});
+  fill(28, 62, 68, 96, suit);
+  fill(34, 28, 62, 66, skin);
+  fill(32, 18, 64, 34, hair);
+  fill(30, 28, 36, 52, hair);
+  fill(60, 28, 66, 52, hair);
+  fill(40, 40, 46, 46, Color{12, 28, 20, 255});
+  fill(52, 40, 58, 46, Color{12, 28, 20, 255});
+  fill(42, 41, 44, 43, hi);
+  fill(54, 41, 56, 43, hi);
+  fill(46, 48, 52, 54, Color{60, 120, 84, 255});
+  fill(42, 56, 56, 59, Color{40, 90, 64, 255});
   if (!agent) {
-    fill(24, 24, 40, 26, Color{30, 30, 28, 255});  // glasses
+    fill(36, 38, 62, 42, Color{16, 40, 30, 255});
+    fill(38, 22, 58, 28, Color{18, 48, 36, 255});
   } else {
-    fill(20, 14, 44, 18, Color{24, 40, 70, 255});  // bandana hint
+    fill(30, 20, 66, 28, Color{20, 70, 52, 255});
+    fill(62, 26, 78, 34, Color{20, 70, 52, 255});
+    fill(70, 32, 84, 40, Color{18, 60, 46, 255});
   }
   Texture2D tex = LoadTextureFromImage(img);
   SetTextureFilter(tex, TEXTURE_FILTER_POINT);

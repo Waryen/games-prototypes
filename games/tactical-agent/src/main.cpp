@@ -18,7 +18,7 @@ static int runGame(int argc, char** argv) {
     code = runTestScript(game, opt);
   } else {
     int frames = 0;
-    while (!WindowShouldClose()) {
+    while (!WindowShouldClose() && !game.quitRequested()) {
       game.input().beginFrame();
       float dt = GetFrameTime();
       // Fixed-step simulation keeps movement stable.

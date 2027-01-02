@@ -140,6 +140,11 @@ int runTestScript(Game& game, const LaunchOptions& opt) {
       std::string path;
       ls >> path;
       writeState(game, path);
+    } else if (cmd == "closeup") {
+      std::string who;
+      ls >> who;
+      game.closeupCamera(who == "guard");
+      tick(2);
     } else if (cmd == "skip_briefing") {
       game.skipBriefing();
     } else if (cmd == "set_player") {

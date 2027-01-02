@@ -1,4 +1,4 @@
-# Boot, render a few frames, stay on the briefing.
+# Boot, render a few frames, stay on the title screen.
 frames 20
-assert_mode briefing
+assert_mode title
 screenshot boot.png
