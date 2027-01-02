@@ -1,0 +1,94 @@
+# The touch screen plays the game: menus by taps, stick, buttons and drags.
+touch on
+wait 1
+expect mode == title
+screen screen_title
+tap 160 175                 # NOUVELLE MISSION
+until mode == briefing 2
+wait 1
+tap 100 100                 # completes the text
+tap 100 100                 # next page
+until page == 1 2
+screen screen_codec
+tap 270 214                 # PASSER: the last page lists the controls
+until page == 10 2
+wait 0.3
+screen screen_controls
+tap 100 100
+until mode == intro 2
+tap 100 100
+until mode == play 2
+
+# stick: full deflection runs, half deflection walks
+play
+noguards
+set x0 x
+stick 1 0 0.6
+set x1 x
+expect x > $x0
+screen screen_play
+play
+noguards
+set a x
+stick 0.5 0 0.6
+set b x
+expect x > $a
+expect x < $x1              # slower than running
+
+# buttons
+tapbutton crouch
+expect stance == crouch
+tapbutton crouch
+expect stance == stand
+tapbutton view
+expect firstperson == 1
+set yaw yaw
+drag 120 0 0.4
+expect yaw != $yaw
+screen screen_first_person
+set ammo ammo
+tapbutton fire
+expect ammo < $ammo
+tapbutton view
+expect firstperson == 0
+givebox
+wait 0.1
+tapbutton box
+expect box == 1
+tapbutton box
+expect box == 0
+
+# pause menu
+tapbutton pause
+expect mode == pause
+screen screen_pause
+tap 160 129                 # CRT effect
+expect crt == 1
+tap 160 129
+expect crt == 0
+tap 160 83                  # REPRENDRE
+expect mode == play
+
+# choke a guard from behind, then disarm by holding the button
+play
+guard dock 12 50.6 90 freeze
+teleport 11.1 50.6 90
+tapbutton use
+until dock.state == dead 4
+play
+noguards
+teleport 36.5 7.7 180
+wait 0.2
+screen screen_bomb
+holdbutton use 5.4
+until mode == win 2
+
+# game over: the second row gives up
+play
+noguards
+timeleft 0.5
+until mode == gameover 8
+wait 0.8
+screen screen_gameover
+tap 160 183
+until mode == title 2

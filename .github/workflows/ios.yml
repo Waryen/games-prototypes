@@ -1,0 +1,79 @@
+name: ios
+
+on:
+  push:
+    branches: [master, "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Simulator build + end-to-end tests
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          xcodebuild -version
+          cmake -S . -B build -G Xcode -DCMAKE_SYSTEM_NAME=iOS
+          cmake --build build --config Release -- -sdk iphonesimulator -quiet
+      - name: Start an iPhone
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          phones = [d for r, l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in l if d['name'].startswith('iPhone')]
+          print(next((d for d in phones if d['name'].endswith('Pro')), phones[0])['udid'])")
+          xcrun simctl bootstatus "$id" -b
+          xcrun simctl list devices booted
+          xcrun simctl install booted build/bin/tactical-agent.app
+      - name: End-to-end tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Play for real and look at the screen
+        if: always()
+        run: |
+          mkdir -p build/e2e/device
+          xcrun simctl launch --terminate-running-process booted com.waryen.tactical-agent
+          sleep 15
+          xcrun simctl io booted screenshot build/e2e/device/title.png
+          # Leave and come back: the game must survive the background.
+          xcrun simctl launch booted com.apple.Preferences
+          sleep 5
+          pid=$(xcrun simctl launch booted com.waryen.tactical-agent | sed 's/.*: //')
+          sleep 4
+          xcrun simctl io booted screenshot build/e2e/device/back.png
+          ps -p "$pid"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots-ios
+          path: build/e2e
+
+  device:
+    name: iPhone / iPad build (unsigned ipa)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DPROJECT_TESTS=OFF
+          cmake --build build --config Release -- -sdk iphoneos -quiet CODE_SIGNING_ALLOWED=NO
+      - name: Package
+        run: |
+          mkdir Payload
+          cp -R build/bin/tactical-agent.app Payload/
+          lipo -info Payload/tactical-agent.app/tactical-agent
+          plutil -p Payload/tactical-agent.app/Info.plist
+          zip -qry tactical-agent-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tactical-agent-ios-unsigned
+          path: tactical-agent-unsigned.ipa
+          if-no-files-found: error

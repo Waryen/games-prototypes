@@ -11,6 +11,7 @@ add_library(engine3d STATIC
   src/scene.cpp
   src/text.cpp
   src/texture.cpp
+  src/touch.cpp
 )
 target_include_directories(engine3d PUBLIC include)
 target_include_directories(engine3d SYSTEM PUBLIC ${raylib_SOURCE_DIR}/src)

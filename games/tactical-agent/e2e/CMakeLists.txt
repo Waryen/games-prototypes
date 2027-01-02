@@ -14,14 +14,21 @@ if(UNIX AND NOT APPLE AND E2E_XVFB)
   endif()
 endif()
 
+# iOS: the same scripts run in the booted simulator, one at a time.
+set(GAME $<TARGET_FILE:tactical-agent>)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(LAUNCHER ${CMAKE_CURRENT_SOURCE_DIR}/../ios/run_simulator.sh)
+  set(GAME ${BUNDLE_ID})
+endif()
+
 foreach(script ${SCRIPTS})
   get_filename_component(name ${script} NAME_WE)
   set(out ${CMAKE_BINARY_DIR}/e2e/${name})
   file(MAKE_DIRECTORY ${out})
   add_test(NAME e2e.${name}
-    COMMAND ${LAUNCHER} $<TARGET_FILE:tactical-agent> --no-audio --test-script ${script} --out ${out})
+    COMMAND ${LAUNCHER} ${GAME} --no-audio --test-script ${script} --out ${out})
   set_tests_properties(e2e.${name} PROPERTIES TIMEOUT 240 LABELS e2e)
-  if(LAUNCHER)  # concurrent xvfb-run instances can trip over each other
-    set_tests_properties(e2e.${name} PROPERTIES RESOURCE_LOCK xvfb)
+  if(LAUNCHER)  # one screen: concurrent runs would trip over each other
+    set_tests_properties(e2e.${name} PROPERTIES RESOURCE_LOCK screen)
   endif()
 endforeach()

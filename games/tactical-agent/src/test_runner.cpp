@@ -18,7 +18,10 @@ constexpr float kStep = 1.0f / 60.0f;
 
 class Runner {
  public:
-  Runner(Game& g, std::string out) : g_(g), out_(std::move(out)) { g_.input().setVirtual(true); }
+  Runner(Game& g, std::string out) : g_(g), out_(std::move(out)) {
+    g_.input().setVirtual(true);
+    g_.touch().setVirtual(true);
+  }
 
   int run(const std::string& path) {
     std::ifstream in(path);
@@ -49,7 +52,7 @@ class Runner {
 
   // One simulated frame. Rendering every frame would be slow on a software GL: draw 1 out of 20.
   void tick() {
-    g_.input().poll();
+    g_.poll();
     g_.step(kStep);
     if (++frame_ % 20 == 0) g_.draw();
   }
@@ -170,7 +173,59 @@ class Runner {
     std::ofstream(out_ + "/" + name + ".json") << g_.stateJson();
   }
 
+  // --- fingers. Points of the picture are in 320x240 coordinates.
+  Vector2 onScreen(float x, float y) const {
+    Rectangle v = g_.renderer().viewport();
+    return {v.x + x * v.width / Renderer::W, v.y + y * v.height / Renderer::H};
+  }
+  int button(const std::string& n) {
+    static const std::map<std::string, int> m = {{"fire", ActFire}, {"use", ActUse},       {"crouch", ActCrouch}, {"knock", ActKnock},
+                                                 {"view", ActView}, {"ration", ActRation}, {"box", ActBox},       {"pause", ActPause}};
+    auto it = m.find(n);
+    if (it == m.end()) return fail("unknown button " + n), ActFire;
+    return it->second;
+  }
+  void touchFor(int finger, Vector2 at, int frames) {
+    g_.touch().setFinger(finger, at);
+    ticks(frames);
+    g_.touch().liftFinger(finger);
+    ticks(3);
+  }
+  void screen(const std::string& name) {
+    Image img = g_.debugScreen();
+    if (img.width < 2) fail("cannot read the screen");
+    if (!out_.empty()) ExportImage(img, (out_ + "/" + name + ".png").c_str());
+    UnloadImage(img);
+  }
+
+  bool execTouch(const std::vector<std::string>& a) {
+    const std::string& c = a[0];
+    if (c == "touch") g_.enableTouch(a[1] == "on");
+    else if (c == "tap") touchFor(1, onScreen(num(a, 1), num(a, 2)), 4);
+    else if (c == "tapbutton") tick(), touchFor(2, g_.touch().buttonCentre(button(a[1])), 4);
+    else if (c == "holdbutton") tick(), touchFor(2, g_.touch().buttonCentre(button(a[1])), (int)(num(a, 2) * 60));
+    else if (c == "stick") {  // stick DX DY SECONDS, deflection from -1 to 1
+      tick();
+      Vector2 s = g_.touch().stickCentre();
+      float r = g_.touch().stickRadius();
+      touchFor(3, {s.x + num(a, 1) * r, s.y + num(a, 2) * r}, (int)(num(a, 3) * 60));
+    } else if (c == "drag") {  // drag DX DY SECONDS, in points, from the middle of the picture
+      Vector2 p = onScreen(160, 130);
+      int n = std::max(1, (int)(num(a, 3) * 60));
+      for (int i = 0; i <= n; i++) {
+        g_.touch().setFinger(4, {p.x + num(a, 1) * pointScale() * i / n, p.y + num(a, 2) * pointScale() * i / n});
+        tick();
+      }
+      g_.touch().liftFinger(4);
+      tick();
+    } else if (c == "screen") screen(a[1]);
+    else if (c == "givebox") g_.debugGiveBox();
+    else return false;
+    return true;
+  }
+
   void exec(const std::vector<std::string>& a) {
+    if (execTouch(a)) return;
     const std::string& c = a[0];
     if (c == "wait") ticks((int)(num(a, 1) * 60));
     else if (c == "press") {

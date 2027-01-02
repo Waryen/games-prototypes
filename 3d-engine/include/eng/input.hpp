@@ -26,7 +26,14 @@ class Input {
   bool pressed(int action) const { return pressed_.count(action) > 0; }
   // Left stick / direction actions, length <= 1. y grows towards the camera (south).
   Vector2 move(int up, int downA, int left, int right) const;
-  Vector2 lookDelta();  // mouse + right stick since the last call
+  Vector2 lookDelta();  // mouse + right stick + drags since the last call
+
+  // Fed by TouchControls, on top of the keyboard and the gamepad.
+  void setTouch(int action, bool down);
+  void setTouchStick(Vector2 v) { touchStick_ = v; }
+  void addLook(Vector2 v) { look_ = {look_.x + v.x, look_.y + v.y}; }
+  // Presses an action once, as if a key had been hit: tapped menu entries.
+  void inject(int action) { pressed_.insert(action); }
 
   static int keyFromName(const std::string& name);
 
@@ -37,8 +44,8 @@ class Input {
   };
   bool keyDown(int key) const;
   std::map<int, Binding> binds_;
-  std::set<int> vkeys_, pressed_, wasDown_;
-  Vector2 look_{};
+  std::set<int> vkeys_, touched_, pressed_, wasDown_;
+  Vector2 look_{}, touchStick_{};
   bool virtual_ = false;
 };
 

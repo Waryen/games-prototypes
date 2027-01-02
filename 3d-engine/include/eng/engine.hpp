@@ -14,3 +14,4 @@
 #include "eng/scene.hpp"
 #include "eng/text.hpp"
 #include "eng/texture.hpp"
+#include "eng/touch.hpp"

@@ -1,13 +1,46 @@
 #include "eng/renderer.hpp"
 
 #include <algorithm>
+#include <string>
 
 #include "rlgl.h"
 
 namespace eng {
 namespace {
 
-const char* kSceneVs = R"(#version 330
+// The shaders below are written once for OpenGL 3.3 and OpenGL ES 3.0 (phones); these
+// prologues hide the differences. ES has no `noperspective`, so affine interpolation is
+// rebuilt there: v * w and w interpolate so that their ratio is linear on the screen.
+#if defined(GRAPHICS_API_OPENGL_ES3)
+const char* kVsHead = R"(#version 300 es
+precision highp float;
+precision highp int;
+out float vW;
+#define AFFINE
+#define AFFINE_BEGIN(w) vW = (w)
+#define TO_AFFINE(v) v *= vW
+)";
+const char* kFsHead = R"(#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+in float vW;
+#define AFFINE
+#define FROM_AFFINE(v) ((v) / vW)
+)";
+#else
+const char* kVsHead = R"(#version 330
+#define AFFINE noperspective
+#define AFFINE_BEGIN(w)
+#define TO_AFFINE(v)
+)";
+const char* kFsHead = R"(#version 330
+#define AFFINE noperspective
+#define FROM_AFFINE(v) (v)
+)";
+#endif
+
+const char* kSceneVs = R"(
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec3 vertexNormal;
@@ -27,9 +60,9 @@ uniform vec3 uCam;
 uniform vec2 uFog;
 uniform vec2 uSnap;   // half resolution, 0 = off
 uniform vec2 uUvOffset;
-noperspective out vec2 vUv;   // affine mapping: the PSX had no perspective correction
-noperspective out vec4 vCol;
-noperspective out float vFog;
+AFFINE out vec2 vUv;   // affine mapping: the PSX had no perspective correction
+AFFINE out vec4 vCol;
+AFFINE out float vFog;
 out vec3 vWorld;
 
 float cutHeight(vec2 w) {
@@ -66,15 +99,19 @@ void main() {
   vUv = vertexTexCoord + uUvOffset;
   vFog = clamp((distance(w.xyz, uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
   vWorld = w.xyz;
+  AFFINE_BEGIN(clip.w);
+  TO_AFFINE(vUv);
+  TO_AFFINE(vCol);
+  TO_AFFINE(vFog);
   if (uSnap.x > 0.0 && clip.w > 0.0) clip.xy = floor(clip.xy / clip.w * uSnap + 0.5) / uSnap * clip.w;
   gl_Position = clip;
 }
 )";
 
-const char* kSceneFs = R"(#version 330
-noperspective in vec2 vUv;
-noperspective in vec4 vCol;
-noperspective in float vFog;
+const char* kSceneFs = R"(
+AFFINE in vec2 vUv;
+AFFINE in vec4 vCol;
+AFFINE in float vFog;
 in vec3 vWorld;
 uniform sampler2D texture0;
 uniform vec4 uTint;
@@ -102,45 +139,49 @@ void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     if (t > 0.03 && (r < 0.9 || (r < 1.7 && ((px.x + px.y) & 1) == 0))) discard;
   }
-  vec4 t = texture(texture0, vUv);
-  float a = t.a * vCol.a * uTint.a;
-  if (a < 0.02 || t.a < 0.35 && uTint.a > 0.99 && vCol.a > 0.99) discard;
-  vec3 c = t.rgb * vCol.rgb * 2.0 * uTint.rgb;   // 128 is neutral, as on the PSX GPU
-  c = mix(min(c, vec3(1.0)), uFogColor, vFog);
+  vec4 t = texture(texture0, FROM_AFFINE(vUv));
+  vec4 col = FROM_AFFINE(vCol);
+  float a = t.a * col.a * uTint.a;
+  if (a < 0.02 || (t.a < 0.35 && uTint.a > 0.99 && col.a > 0.99)) discard;
+  vec3 c = t.rgb * col.rgb * 2.0 * uTint.rgb;   // 128 is neutral, as on the PSX GPU
+  c = mix(min(c, vec3(1.0)), uFogColor, FROM_AFFINE(vFog));
   finalColor = vec4(c, a);
 }
 )";
 
-const char* kFxVs = R"(#version 330
+const char* kFxVs = R"(
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec4 vertexColor;
 uniform mat4 mvp;
 uniform vec2 uSnap;
-noperspective out vec2 vUv;
-noperspective out vec4 vCol;
+AFFINE out vec2 vUv;
+AFFINE out vec4 vCol;
 void main() {
   vec4 clip = mvp * vec4(vertexPosition, 1.0);
   if (uSnap.x > 0.0 && clip.w > 0.0) clip.xy = floor(clip.xy / clip.w * uSnap + 0.5) / uSnap * clip.w;
   vUv = vertexTexCoord;
   vCol = vertexColor;
+  AFFINE_BEGIN(clip.w);
+  TO_AFFINE(vUv);
+  TO_AFFINE(vCol);
   gl_Position = clip;
 }
 )";
 
-const char* kFxFs = R"(#version 330
-noperspective in vec2 vUv;
-noperspective in vec4 vCol;
+const char* kFxFs = R"(
+AFFINE in vec2 vUv;
+AFFINE in vec4 vCol;
 uniform sampler2D texture0;
 out vec4 finalColor;
 void main() {
-  vec4 c = texture(texture0, vUv) * vCol;
+  vec4 c = texture(texture0, FROM_AFFINE(vUv)) * FROM_AFFINE(vCol);
   if (c.a < 0.01) discard;
   finalColor = c;
 }
 )";
 
-const char* kQuadVs = R"(#version 330
+const char* kQuadVs = R"(
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec4 vertexColor;
@@ -150,12 +191,13 @@ out vec4 vCol;
 void main() {
   vUv = vertexTexCoord;
   vCol = vertexColor;
+  AFFINE_BEGIN(1.0);
   gl_Position = mvp * vec4(vertexPosition, 1.0);
 }
 )";
 
 // The dither matrix and the truncation to 5 bits are the ones of the PSX GPU.
-const char* kPostFs = R"(#version 330
+const char* kPostFs = R"(
 in vec2 vUv;
 in vec4 vCol;
 uniform sampler2D texture0;
@@ -173,7 +215,7 @@ void main() {
 }
 )";
 
-const char* kOutFs = R"(#version 330
+const char* kOutFs = R"(
 in vec2 vUv;
 in vec4 vCol;
 uniform sampler2D texture0;
@@ -209,10 +251,13 @@ void Renderer::init() {
   SetTextureFilter(scene_.texture, TEXTURE_FILTER_POINT);
   SetTextureFilter(frame_.texture, TEXTURE_FILTER_POINT);
   SetTextureWrap(frame_.texture, TEXTURE_WRAP_CLAMP);
-  sh_ = LoadShaderFromMemory(kSceneVs, kSceneFs);
-  fx_ = LoadShaderFromMemory(kFxVs, kFxFs);
-  post_ = LoadShaderFromMemory(kQuadVs, kPostFs);
-  out_ = LoadShaderFromMemory(kQuadVs, kOutFs);
+  auto program = [](const char* vs, const char* fs) {
+    return LoadShaderFromMemory((std::string(kVsHead) + vs).c_str(), (std::string(kFsHead) + fs).c_str());
+  };
+  sh_ = program(kSceneVs, kSceneFs);
+  fx_ = program(kFxVs, kFxFs);
+  post_ = program(kQuadVs, kPostFs);
+  out_ = program(kQuadVs, kOutFs);
   auto L = [&](const char* n) { return GetShaderLocation(sh_, n); };
   loc_ = {L("uShade"),    L("uCut"),      L("uAmbient"), L("uLightPos"), L("uLightCol"), L("uFlashPos"),
           L("uFlashCol"), L("uCutA"),     -1,            L("uFocus"),    L("uCam"),      L("uFog"),
@@ -428,10 +473,19 @@ void Renderer::beginHud() {
 
 void Renderer::endHud() { EndTextureMode(); }
 
-void Renderer::present() {
+Rectangle Renderer::viewport() const {
   float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
   float k = std::min(sw / W, sh / H);
-  Rectangle dst{std::floor((sw - W * k) * 0.5f), std::floor((sh - H * k) * 0.5f), std::floor(W * k), std::floor(H * k)};
+  return {std::floor((sw - W * k) * 0.5f), std::floor((sh - H * k) * 0.5f), std::floor(W * k), std::floor(H * k)};
+}
+
+Vector2 Renderer::toInternal(Vector2 screen) const {
+  Rectangle v = viewport();
+  return {(screen.x - v.x) * W / v.width, (screen.y - v.y) * H / v.height};
+}
+
+void Renderer::present() {
+  Rectangle dst = viewport();
   float crt = crt_ ? 1.0f : 0.0f;
   SetShaderValue(out_, outCrt_, &crt, SHADER_UNIFORM_FLOAT);
   SetTextureFilter(frame_.texture, crt_ ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);

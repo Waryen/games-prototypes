@@ -80,6 +80,8 @@ jobs:
   release:
     name: GitHub Release
     needs: [linux, windows]
+    # Only these two publish a Windows release; any other branch just builds and tests.
+    if: github.ref_name == 'master' || github.ref_name == 'claude/peaceful-mccarthy-glsdc3'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -89,7 +91,7 @@ jobs:
         with:
           name: tactical-agent-windows-x64
       # master publishes the release of the current VERSION once and never overwrites it.
-      # Other branches only ever touch their own "-preview" pre-release.
+      # The development branch only ever touches its own "-preview" pre-release.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

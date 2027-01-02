@@ -60,7 +60,45 @@ void Game::draw() {
   }
   r_.endHud();
   r_.present();
+  drawTouch();
+  if (grab_) {
+    rlDrawRenderBatchActive();
+    *grab_ = LoadImageFromScreen();
+  }
   EndDrawing();
+}
+
+Image Game::debugScreen() {
+  Image img{};
+  grab_ = &img;
+  draw();
+  grab_ = nullptr;
+  return img;
+}
+
+// Application icon: the agent on a codec screen, 64x64 pixels enlarged without filtering.
+bool Game::exportIcon(const std::string& file) const {
+  const int n = 64;
+  RenderTexture2D rt = LoadRenderTexture(n, n);
+  BeginTextureMode(rt);
+  ClearBackground({3, 18, 14, 255});
+  for (int i = 0; i < n; i += 8) {
+    DrawRectangle(i, 0, 1, n, {8, 40, 31, 255});
+    DrawRectangle(0, i, n, 1, {8, 40, 31, 255});
+  }
+  faces_.draw(Face::Agent, (n - Portraits::W) / 2.0f, -5, 0, false, WHITE);
+  scanlines(0, 0, n, n, 50);
+  drawText("!", 54, 6, BLACK, 2);
+  drawText("!", 53, 5, kRed, 2);
+  EndTextureMode();
+  Image img = LoadImageFromTexture(rt.texture);
+  ImageFlipVertical(&img);
+  ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8);
+  ImageResizeNN(&img, 1024, 1024);
+  bool ok = ExportImage(img, file.c_str());
+  UnloadImage(img);
+  UnloadRenderTexture(rt);
+  return ok;
 }
 
 void Game::drawMarks() {
@@ -207,31 +245,33 @@ void Game::drawHud() {
   }
 
   // --- weapon (bottom right) and item (bottom left)
-  panel(246, 206, 64, 24, kDim, 150);
+  // With touch controls the corners are under the thumbs: both panels move to the middle.
+  const int wx = touchOn_ ? 162 : 246, rx = touchOn_ ? 94 : 10;
+  panel(wx, 206, 64, 24, kDim, 150);
   {
     Color m{176, 186, 184, 255}, d{74, 82, 84, 255};
-    DrawRectangle(253, 211, 21, 4, m);
-    DrawRectangle(253, 214, 21, 1, d);
-    DrawRectangle(253, 215, 6, 8, d);
-    DrawRectangle(260, 215, 4, 3, d);
-    if (p.suppressor) DrawRectangle(274, 212, 9, 2, d);
-    drawText(fmt("%.0f", p.ammo), 306 - textWidth(fmt("%.0f", p.ammo)), 219, p.ammo > 3 ? kWhite : kRed);
-    drawText(p.suppressor ? "P9 SD" : "P9", 306 - textWidth(p.suppressor ? "P9 SD" : "P9"), 209, kGreen);
+    DrawRectangle(wx + 7, 211, 21, 4, m);
+    DrawRectangle(wx + 7, 214, 21, 1, d);
+    DrawRectangle(wx + 7, 215, 6, 8, d);
+    DrawRectangle(wx + 14, 215, 4, 3, d);
+    if (p.suppressor) DrawRectangle(wx + 28, 212, 9, 2, d);
+    drawText(fmt("%.0f", p.ammo), wx + 60 - textWidth(fmt("%.0f", p.ammo)), 219, p.ammo > 3 ? kWhite : kRed);
+    drawText(p.suppressor ? "P9 SD" : "P9", wx + 60 - textWidth(p.suppressor ? "P9 SD" : "P9"), 209, kGreen);
   }
   if (p.boxOn) {
-    panel(10, 206, 64, 24, kDim, 150);
-    DrawRectangle(16, 210, 18, 15, {158, 124, 78, 255});
-    DrawRectangle(16, 216, 18, 3, {196, 172, 124, 255});
-    drawText("CARTON", 38, 214, kGreen);
+    panel(rx, 206, 64, 24, kDim, 150);
+    DrawRectangle(rx + 6, 210, 18, 15, {158, 124, 78, 255});
+    DrawRectangle(rx + 6, 216, 18, 3, {196, 172, 124, 255});
+    drawText("CARTON", rx + 28.0f, 214, kGreen);
   } else {
-    panel(10, 206, 64, 24, kDim, 150);
-    DrawRectangle(16, 212, 18, 11, {156, 132, 70, 255});
-    DrawRectangle(16, 212, 18, 2, {206, 184, 116, 255});
-    DrawRectangle(20, 216, 10, 4, {90, 40, 30, 255});
-    drawText("RATION", 38, 209, kGreen);
-    drawText(fmt("x%.0f  H", p.rations), 38, 219, p.rations ? kWhite : kGrey);
+    panel(rx, 206, 64, 24, kDim, 150);
+    DrawRectangle(rx + 6, 212, 18, 11, {156, 132, 70, 255});
+    DrawRectangle(rx + 6, 212, 18, 2, {206, 184, 116, 255});
+    DrawRectangle(rx + 10, 216, 10, 4, {90, 40, 30, 255});
+    drawText("RATION", rx + 28.0f, 209, kGreen);
+    drawText(fmt(touchOn_ ? "x%.0f" : "x%.0f  H", p.rations), rx + 28.0f, 219, p.rations ? kWhite : kGrey);
   }
-  int ix = 78;
+  int ix = touchOn_ ? 230 : 78;
   if (p.card) {
     DrawRectangle(ix, 217, 15, 10, {196, 70, 52, 255});
     DrawRectangle(ix, 219, 15, 2, {40, 30, 30, 255});
@@ -275,13 +315,14 @@ void Game::drawHud() {
   // --- messages and radio
   float ny = 184;
   if (radioTime_ > 0 && phase_ != Phase::Alert) {
-    std::vector<std::string> lines = wrapText(radioText_, 220);
+    const int bx = touchOn_ && touchNarrow_ ? 74 : 44, bw = 320 - 2 * bx;
+    std::vector<std::string> lines = wrapText(radioText_, bw - 12);
     int h = 13 + (int)lines.size() * kLineHeight;
     int y = 200 - h;
-    DrawRectangle(44, y, 232, h, {0, 8, 8, 170});
-    DrawRectangle(44, y, 2, h, kGreen);
-    drawText(radioWho_, 51, y + 4, kGreen);
-    for (size_t i = 0; i < lines.size(); i++) drawText(lines[i], 51, y + 14.0f + i * kLineHeight, kWhite);
+    DrawRectangle(bx, y, bw, h, {0, 8, 8, 170});
+    DrawRectangle(bx, y, 2, h, kGreen);
+    drawText(radioWho_, bx + 7.0f, y + 4, kGreen);
+    for (size_t i = 0; i < lines.size(); i++) drawText(lines[i], bx + 7.0f, y + 14.0f + i * kLineHeight, kWhite);
     ny = y - 14.0f;
   }
   if (noticeTime_ > 0 && !p.disarming) {
@@ -308,10 +349,10 @@ void Game::drawTitle() {
   DrawRectangle(40, 128, (int)(240 * in), 1, kRed);
   drawTextCentered("ESPIONNAGE ET INFILTRATION TACTIQUE", 160, 133, withAlpha(kGrey, in));
 
-  const char* items[] = {"NOUVELLE MISSION", "QUITTER"};
+  const std::string items[] = {"NOUVELLE MISSION", touchOn_ ? std::string("EFFET CRT : ") + (r_.crt() ? "OUI" : "NON") : "QUITTER"};
   for (int i = 0; i < 2; i++) {
     bool sel = menu_ == i;
-    float y = 170.0f + i * 15;
+    float y = menuRow(i).y;
     if (sel) {
       float k = 0.6f + 0.4f * std::sin(time_ * 5);
       DrawRectangle(92, (int)y - 3, 136, 13, withAlpha({30, 110, 84, 255}, 0.55f * k));
@@ -319,7 +360,7 @@ void Game::drawTitle() {
     }
     drawTextCentered(items[i], 160, y, sel ? kWhite : kGrey);
   }
-  drawTextCentered("ENTRÉE : VALIDER    F11 : PLEIN ÉCRAN    F2 : EFFET CRT", 160, 222, withAlpha(kDim, in));
+  if (!touchOn_) drawTextCentered("ENTRÉE : VALIDER    F11 : PLEIN ÉCRAN    F2 : EFFET CRT", 160, 222, withAlpha(kDim, in));
 }
 
 void Game::drawCodec() {
@@ -391,7 +432,7 @@ void Game::drawCodec() {
       float y = 153.0f + (i / 2) * 11.0f;
       float x = col ? 166.0f : 24.0f;
       drawText(kControls[i].first, x, y, kAmber);
-      drawText(kControls[i].second, x + (col ? 54 : 46) + (i == 0 ? 24 : 0), y, kWhite);
+      drawText(kControls[i].second, x + (col ? 54 : 46) + (i == 0 && !touchOn_ ? 24 : 0), y, kWhite);
     }
   } else {
     std::vector<std::string> wrapped = wrapText(l.text, 268);  // wrap the full text so words do not jump
@@ -401,9 +442,14 @@ void Game::drawCodec() {
       left -= utf8Length(wrapped[i]) + 1;
     }
   }
-  bool last = page_ + 1 == lines.size();
+  const bool last = lastPage();
+  const std::string next = touchOn_ ? "TOUCHER" : "ENTRÉE";
   if (!typing && std::fmod(time_, 0.7f) < 0.45f) drawText("▼", 292, 217, kGreen);
-  drawText(last ? (mode_ == Mode::Win ? "ENTRÉE : FIN" : "ENTRÉE : DÉBUTER LA MISSION") : "ENTRÉE : SUITE     TAB : PASSER", 24, 229, kDim);
+  drawText(next + (last ? (mode_ == Mode::Win ? " : FIN" : " : DÉBUTER LA MISSION") : touchOn_ ? " : SUITE" : " : SUITE     TAB : PASSER"), 24, 229, kDim);
+  if (touchOn_ && !last) {
+    panel(240, 206, 60, 17, kDim, 255);
+    drawTextCentered("PASSER", 270, 211, kGreen);
+  }
   scanlines(0, 0, 320, 240, 26);
 }
 
@@ -428,7 +474,7 @@ void Game::drawIntroText() {
     float d = t - edge;
     if (d >= 0 && d < 0.35f) DrawRectangle(0, 28, 320, 184, withAlpha(BLACK, 1 - d / 0.35f));
   }
-  drawText("ENTRÉE : PASSER", 244, 228, {70, 84, 80, 255});
+  drawText(touchOn_ ? "TOUCHER : PASSER" : "ENTRÉE : PASSER", touchOn_ ? 234 : 244, 228, {70, 84, 80, 255});
 }
 
 void Game::drawPause() {
@@ -437,19 +483,24 @@ void Game::drawPause() {
   DrawRectangle(100, 66, 120, 1, kDim);
   const std::string items[] = {"REPRENDRE", "RECOMMENCER LA MISSION", std::string("EFFET CRT : ") + (r_.crt() ? "OUI" : "NON"), "ÉCRAN TITRE"};
   for (int i = 0; i < 4; i++) {
-    float y = 76.0f + i * 14;
+    float y = menuRow(i).y;
     if (menu_ == i) {
       DrawRectangle(84, (int)y - 3, 152, 13, {30, 110, 84, 130});
       drawText("▶", 88, y, kGreen);
     }
     drawTextCentered(items[i], 160, y, menu_ == i ? kWhite : kGrey);
   }
-  panel(22, 140, 282, 76, kDim, 215);
-  for (size_t i = 0; i < kControls.size(); i++) {
-    int col = (int)(i % 2);
-    float y = 146.0f + (i / 2) * 11.0f, x = col ? 166.0f : 32.0f;
-    drawText(kControls[i].first, x, y, kAmber);
-    drawText(kControls[i].second, x + (col ? 54 : 46) + (i == 0 ? 24 : 0), y, kWhite);
+  if (touchOn_) {
+    panel(22, 176, 276, 40, kDim, 215);
+    for (size_t i = 0; i < kTouchTips.size(); i++) drawText(kTouchTips[i], 30, 182.0f + i * 11, kWhite);
+  } else {
+    panel(22, 140, 282, 76, kDim, 215);
+    for (size_t i = 0; i < kControls.size(); i++) {
+      int col = (int)(i % 2);
+      float y = 146.0f + (i / 2) * 11.0f, x = col ? 166.0f : 32.0f;
+      drawText(kControls[i].first, x, y, kAmber);
+      drawText(kControls[i].second, x + (col ? 54 : 46) + (i == 0 ? 24 : 0), y, kWhite);
+    }
   }
   drawTextCentered("OBJECTIF : DÉSAMORCER LA CHARGE, CHAMBRE NORD", 160, 225, kGreen);
 }
@@ -468,14 +519,14 @@ void Game::drawGameOver() {
   drawTextCentered(cause_, 160, 124, kGrey);
   const char* items[] = {"CONTINUER", "ABANDONNER"};
   for (int i = 0; i < 2; i++) {
-    float y = 152.0f + i * 15;
+    float y = menuRow(i).y;
     if (menu_ == i) {
       DrawRectangle(104, (int)y - 3, 112, 13, {120, 24, 18, 150});
       drawText("▶", 108, y, kWhite);
     }
     drawTextCentered(items[i], 160, y, menu_ == i ? kWhite : kGrey);
   }
-  drawTextCentered("R : RECOMMENCER LA MISSION DEPUIS LE DÉBUT", 160, 222, {90, 60, 56, 255});
+  if (!touchOn_) drawTextCentered("R : RECOMMENCER LA MISSION DEPUIS LE DÉBUT", 160, 222, {90, 60, 56, 255});
 }
 
 std::string Game::rank() const {
@@ -522,7 +573,7 @@ void Game::drawStats() {
     drawTextCentered("NOM DE CODE ATTRIBUÉ", 160, 166, kGreen);
     drawTextCentered(rank(), 161, 190, {90, 60, 10, 255}, 3, 1);
     drawTextCentered(rank(), 160, 189, kAmber, 3, 1);
-    if (std::fmod(time_, 1.0f) < 0.65f) drawTextCentered("ENTRÉE : ÉCRAN TITRE     R : REJOUER", 160, 222, kGrey);
+    if (std::fmod(time_, 1.0f) < 0.65f) drawTextCentered(touchOn_ ? "ÉCRAN TITRE               REJOUER" : "ENTRÉE : ÉCRAN TITRE     R : REJOUER", 160, 222, kGrey);
   }
   scanlines(0, 0, 320, 240, 30);
 }

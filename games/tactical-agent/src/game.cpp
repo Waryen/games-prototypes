@@ -115,6 +115,17 @@ bool Game::init(const Options& opt, std::string& error) {
   input_.bind(ActCrt, {KEY_F2});
   input_.bind(ActFullscreen, {KEY_F11});
 
+  touch_.setStick(ActUp, ActDown, ActLeft, ActRight, ActWalk);
+  touch_.addButton(ActFire, "TIRER");
+  touch_.addButton(ActUse, "AGIR");
+  touch_.addButton(ActCrouch, "BAISSER");
+  touch_.addButton(ActKnock, "FRAPPER");
+  touch_.addButton(ActView, "VUE");
+  touch_.addButton(ActRation, "RATION");
+  touch_.addButton(ActBox, "CARTON");
+  touch_.addButton(ActPause, "II");
+  enableTouch(opt.touch);
+
   newMission();
   setMode(Mode::Title);
   return true;
@@ -273,6 +284,7 @@ void Game::step(float dt) {
   }
   if (input_.pressed(ActCrt)) r_.setCrt(!r_.crt());
 
+  stepTouch();
   if (mode_ == Mode::Play) stepPlay(dt);
   else stepMenus(dt);
 
@@ -295,13 +307,14 @@ void Game::stepMenus(float dt) {
       cursor(2);
       if (ok && modeTime_ > 0.3f) {
         snd_.play(Sfx::MenuOk);
-        if (menu_ == 1) quit_ = true;
+        if (menu_ == 1 && touchOn_) r_.setCrt(!r_.crt());  // phone applications do not quit
+        else if (menu_ == 1) quit_ = true;
         else {
           newMission();
           setMode(Mode::Briefing);
         }
       }
-      if (input_.pressed(ActPause)) quit_ = true;
+      if (input_.pressed(ActPause) && !touchOn_) quit_ = true;
       break;
 
     case Mode::Briefing:
@@ -397,6 +410,8 @@ void Game::stepMenus(float dt) {
     default: break;
   }
 }
+
+bool Game::lastPage() const { return page_ + 1 >= (mode_ == Mode::Win ? kDebrief : kBriefing).size(); }
 
 void Game::stepWorldEvents() {
   for (const WorldEvent& e : w_.events) {
@@ -520,6 +535,7 @@ double Game::query(const std::string& k) const {
   if (k == "x") return p_.pos.x;
   if (k == "y") return p_.pos.y;
   if (k == "z") return p_.pos.z;
+  if (k == "yaw") return (p_.firstPerson ? p_.fpYaw : p_.yaw) * RAD2DEG;
   if (k == "health") return p_.health;
   if (k == "ammo") return p_.ammo;
   if (k == "rations") return p_.rations;

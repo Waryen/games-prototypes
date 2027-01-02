@@ -287,8 +287,8 @@ void Game::stepInteract(float dt) {
   } else {
     p.disarming = false;
     p.disarm = std::max(0.0f, p.disarm - dt * 0.25f);
-    if (near) notice("MAINTENIR E : DÉSAMORCER", 0.2f);
-    else if (chokeCandidate() >= 0) notice("E : ÉTRANGLER", 0.2f);
+    if (near) notice(std::string("MAINTENIR ") + useKey() + " : DÉSAMORCER", 0.2f);
+    else if (chokeCandidate() >= 0) notice(std::string(useKey()) + " : ÉTRANGLER", 0.2f);
   }
   // --- card reader
   for (Door& dr : w_.doors) {

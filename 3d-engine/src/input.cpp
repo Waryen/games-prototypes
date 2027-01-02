@@ -11,11 +11,17 @@ void Input::setKey(int key, bool d) {
   else vkeys_.erase(key);
 }
 
+void Input::setTouch(int action, bool d) {
+  if (d) touched_.insert(action);
+  else touched_.erase(action);
+}
+
 bool Input::keyDown(int key) const { return virtual_ ? vkeys_.count(key) > 0 : IsKeyDown(key); }
 
 bool Input::down(int action) const {
   auto it = binds_.find(action);
   if (it == binds_.end()) return false;
+  if (touched_.count(action)) return true;
   for (int k : it->second.keys)
     if (keyDown(k)) return true;
   return !virtual_ && it->second.pad >= 0 && IsGamepadAvailable(0) && IsGamepadButtonDown(0, it->second.pad);
@@ -46,6 +52,7 @@ Vector2 Input::move(int up, int dn, int left, int right) const {
     float x = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X), y = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y);
     if (x * x + y * y > 0.06f) v = {x, y};
   }
+  if (touchStick_.x != 0 || touchStick_.y != 0) v = touchStick_;
   float l = std::sqrt(v.x * v.x + v.y * v.y);
   if (l > 1.0f) v = {v.x / l, v.y / l};
   return v;

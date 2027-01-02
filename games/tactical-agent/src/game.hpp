@@ -106,15 +106,21 @@ class Game {
  public:
   struct Options {
     bool audio = true;
+    bool touch = false;
     std::string levelFile;  // empty = built-in level
   };
   bool init(const Options& opt, std::string& error);
   void shutdown();
   void step(float dt);  // fixed simulation step
+  void poll();          // reads the inputs, once per rendered frame
   void draw();          // renders one frame to the window
+  void suspend();       // the application goes to the background
   bool wantsQuit() const { return quit_; }
   eng::Input& input() { return input_; }
   eng::Renderer& renderer() { return r_; }
+  // On-screen controls and texts for a touch screen.
+  void enableTouch(bool on);
+  eng::TouchControls& touch() { return touch_; }
 
   // --- hooks used by the end-to-end test harness
   std::string stateJson() const;
@@ -126,6 +132,9 @@ class Game {
   void debugRemoveGuards();
   void debugInvincible(bool on) { invincible_ = on; }
   void debugMissionTime(float t) { timeLeft_ = t; }
+  void debugGiveBox() { p_.hasBox = true; }
+  bool exportIcon(const std::string& file) const;
+  Image debugScreen();  // the whole window, controls included
   const World& world() const { return w_; }
   const Player& player() const { return p_; }
 
@@ -144,6 +153,14 @@ class Game {
   void die(const std::string& cause);
   void win();
   void updateMusic();
+
+  // touch screen (touch_ui.cpp)
+  void layoutTouch();
+  void stepTouch();
+  void drawTouch();
+  Rectangle menuRow(int i) const;
+  bool lastPage() const;
+  const char* useKey() const { return touchOn_ ? "AGIR" : "E"; }
 
   // player (player.cpp)
   void stepPlayer(float dt);
@@ -194,6 +211,9 @@ class Game {
 
   eng::Renderer r_;
   eng::Input input_;
+  eng::TouchControls touch_;
+  bool touchOn_ = false, touchNarrow_ = false;
+  Image* grab_ = nullptr;
   Assets a_;
   World w_;
   SoundBank snd_;

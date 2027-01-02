@@ -71,6 +71,9 @@ class Renderer {
   void endHud();
   // Scales the 320x240 image to the window without filtering, keeping 4:3.
   void present();
+  // Where the picture sits in the window, and the reverse conversion (taps, clicks).
+  Rectangle viewport() const;
+  Vector2 toInternal(Vector2 screen) const;
 
   // Static lights used to shade moving (Shade::Lit) meshes.
   void setLights(std::vector<PointLight> lights) { lights_ = std::move(lights); }
