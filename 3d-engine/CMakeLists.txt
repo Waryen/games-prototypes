@@ -1,26 +1,23 @@
 add_library(engine3d STATIC
-  src/mesh.cpp
-  src/texture.cpp
+  src/audio.cpp
+  src/camera.cpp
+  src/character.cpp
   src/collision.cpp
+  src/input.cpp
+  src/level.cpp
+  src/mesh.cpp
   src/nav.cpp
   src/renderer.cpp
-  src/anim.cpp
-  src/audio.cpp
-  src/input.cpp
-  src/hud.cpp
   src/scene.cpp
-  src/camera.cpp
-  src/level.cpp
+  src/text.cpp
+  src/texture.cpp
 )
-
-target_include_directories(engine3d PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/include
-)
-
+target_include_directories(engine3d PUBLIC include)
+target_include_directories(engine3d SYSTEM PUBLIC ${raylib_SOURCE_DIR}/src)
 target_link_libraries(engine3d PUBLIC raylib)
-
 if(MSVC)
-  target_compile_options(engine3d PRIVATE /W3 /utf-8)
+  target_compile_options(engine3d PUBLIC /W3 /utf-8 /wd4244 /wd4305)
+  target_compile_definitions(engine3d PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
 else()
-  target_compile_options(engine3d PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  target_compile_options(engine3d PRIVATE -Wall -Wextra)
 endif()

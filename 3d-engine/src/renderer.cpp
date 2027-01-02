@@ -1,224 +1,454 @@
-#include "engine/engine.hpp"
+#include "eng/renderer.hpp"
 
-#include "raymath.h"
+#include <algorithm>
+
+#include "rlgl.h"
 
 namespace eng {
+namespace {
 
-static const char* SCENE_VS = R"(
-#version 330
+const char* kSceneVs = R"(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
 in vec3 vertexNormal;
 in vec4 vertexColor;
-
 uniform mat4 mvp;
 uniform mat4 matModel;
-uniform mat4 matNormal;
-uniform float snap;
-uniform vec2 snapRes;
-uniform vec3 lightDir;
-uniform vec3 ambient;
-uniform float unlit;
+uniform int uShade;
+uniform int uCut;
+uniform vec3 uAmbient;
+uniform vec4 uLightPos[4];
+uniform vec3 uLightCol[4];
+uniform vec4 uFlashPos[3];
+uniform vec3 uFlashCol[3];
+uniform vec4 uCutA;   // southZ, low, amount, -
+uniform vec3 uFocus;
+uniform vec3 uCam;
+uniform vec2 uFog;
+uniform vec2 uSnap;   // half resolution, 0 = off
+uniform vec2 uUvOffset;
+noperspective out vec2 vUv;   // affine mapping: the PSX had no perspective correction
+noperspective out vec4 vCol;
+noperspective out float vFog;
+out vec3 vWorld;
 
-noperspective out vec2 fragTexCoord;
-out vec4 fragColor;
-out vec3 fragWorldPos;
-
+float cutHeight(vec2 w) {
+  float room = smoothstep(uCutA.x - 0.05, uCutA.x + 0.3, w.y);
+  float dz = w.y - uFocus.z, dx = abs(w.x - uFocus.x);
+  float near = smoothstep(0.2, 0.8, dz) * (1.0 - smoothstep(3.0, 6.0, dx)) * (1.0 - smoothstep(4.0, 7.0, dz));
+  return mix(7.0, uCutA.y, max(room, near) * uCutA.z);
+}
+vec3 pointLight(vec4 lp, vec3 lc, vec3 p, vec3 n, float wrap) {
+  vec3 d = lp.xyz - p;
+  float l = length(d);
+  float att = clamp(1.0 - l / max(lp.w, 0.01), 0.0, 1.0);
+  return lc * att * att * max((dot(n, d / max(l, 0.01)) + wrap) / (1.0 + wrap), 0.0);
+}
 void main() {
-    vec4 world = matModel * vec4(vertexPosition, 1.0);
-    fragWorldPos = world.xyz;
-    vec3 n = normalize(vec3(matNormal * vec4(vertexNormal, 0.0)));
-    float ndl = max(dot(n, normalize(lightDir)), 0.0);
-    float wrap = 0.30 + 0.70 * ndl;
-    vec3 lit = (unlit > 0.5) ? vec3(1.0) : (ambient + vec3(wrap));
-    fragColor = vec4(vertexColor.rgb * lit, vertexColor.a);
-    fragTexCoord = vertexTexCoord;
-    vec4 clip = mvp * vec4(vertexPosition, 1.0);
-    if (snap > 0.5 && clip.w > 0.0) {
-        vec2 ndc = clip.xy / clip.w;
-        ndc = floor(ndc * snapRes + 0.5) / snapRes;
-        clip.xy = ndc * clip.w;
-    }
-    gl_Position = clip;
+  vec4 w = matModel * vec4(vertexPosition, 1.0);
+  vec4 clip;
+  if (uCut == 2) {
+    float h = cutHeight(w.xz);
+    w.y = min(w.y, h);
+    vec4 local = vec4(vertexPosition, 1.0);
+    local.y = w.y;             // caps are only used with identity transforms
+    clip = mvp * local;
+  } else clip = mvp * vec4(vertexPosition, 1.0);
+  vec3 n = normalize(mat3(matModel) * vertexNormal);
+  vec3 light = vec3(1.0);
+  if (uShade == 1) {
+    light = uAmbient * (0.75 + 0.25 * n.y);
+    for (int i = 0; i < 4; i++) light += pointLight(uLightPos[i], uLightCol[i], w.xyz, n, 0.35);
+  }
+  if (uShade != 2)
+    for (int i = 0; i < 3; i++) light += pointLight(uFlashPos[i], uFlashCol[i], w.xyz, n, 0.5);
+  vCol = vec4(vertexColor.rgb * light, vertexColor.a);
+  vUv = vertexTexCoord + uUvOffset;
+  vFog = clamp((distance(w.xyz, uCam) - uFog.x) / (uFog.y - uFog.x), 0.0, 1.0);
+  vWorld = w.xyz;
+  if (uSnap.x > 0.0 && clip.w > 0.0) clip.xy = floor(clip.xy / clip.w * uSnap + 0.5) / uSnap * clip.w;
+  gl_Position = clip;
 }
 )";
 
-static const char* SCENE_FS = R"(
-#version 330
-noperspective in vec2 fragTexCoord;
-in vec4 fragColor;
-in vec3 fragWorldPos;
-
+const char* kSceneFs = R"(#version 330
+noperspective in vec2 vUv;
+noperspective in vec4 vCol;
+noperspective in float vFog;
+in vec3 vWorld;
 uniform sampler2D texture0;
-uniform vec4 colDiffuse;
-uniform float fogNear;
-uniform float fogFar;
-uniform vec3 fogColor;
-uniform vec3 camPos;
-uniform float ditherAmt;
-
+uniform vec4 uTint;
+uniform int uShade;
+uniform int uCut;
+uniform vec4 uCutA;
+uniform vec3 uFocus;
+uniform vec3 uCam;
+uniform vec3 uFogColor;
 out vec4 finalColor;
 
-float bayer(vec2 p) {
-    int x = int(mod(p.x, 4.0));
-    int y = int(mod(p.y, 4.0));
-    int i = x + y * 4;
-    int m[16];
-    m[0]=0; m[1]=8; m[2]=2; m[3]=10;
-    m[4]=12; m[5]=4; m[6]=14; m[7]=6;
-    m[8]=3; m[9]=11; m[10]=1; m[11]=9;
-    m[12]=15; m[13]=7; m[14]=13; m[15]=5;
-    return float(m[i]) / 16.0;
+float cutHeight(vec2 w) {
+  float room = smoothstep(uCutA.x - 0.05, uCutA.x + 0.3, w.y);
+  float dz = w.y - uFocus.z, dx = abs(w.x - uFocus.x);
+  float near = smoothstep(0.2, 0.8, dz) * (1.0 - smoothstep(3.0, 6.0, dx)) * (1.0 - smoothstep(4.0, 7.0, dz));
+  return mix(7.0, uCutA.y, max(room, near) * uCutA.z);
 }
-
 void main() {
-    vec4 texel = texture(texture0, fragTexCoord);
-    vec3 col = texel.rgb * fragColor.rgb * colDiffuse.rgb;
-    float dist = length(fragWorldPos - camPos);
-    float fog = clamp((dist - fogNear) / max(0.001, fogFar - fogNear), 0.0, 1.0);
-    col = mix(col, fogColor, fog * 0.88);
-    if (ditherAmt > 0.5) {
-        col += (bayer(gl_FragCoord.xy) - 0.5) / 32.0;
-    }
-    col = floor(col * 31.0 + 0.5) / 31.0;
-    finalColor = vec4(col, 1.0);
+  if (uCut == 1 && vWorld.y > cutHeight(vWorld.xz)) discard;
+  if (uCut == 3 && uCutA.z > 0.01 && vWorld.y > uFocus.y + 0.6) {
+    vec3 a = uFocus + vec3(0.0, 0.8, 0.0);
+    vec3 d = uCam - a;
+    float t = clamp(dot(vWorld - a, d) / dot(d, d), 0.0, 1.0);
+    float r = distance(vWorld, a + d * t) / max(uCutA.z, 0.01);
+    ivec2 px = ivec2(gl_FragCoord.xy);
+    if (t > 0.03 && (r < 0.9 || (r < 1.7 && ((px.x + px.y) & 1) == 0))) discard;
+  }
+  vec4 t = texture(texture0, vUv);
+  float a = t.a * vCol.a * uTint.a;
+  if (a < 0.02 || t.a < 0.35 && uTint.a > 0.99 && vCol.a > 0.99) discard;
+  vec3 c = t.rgb * vCol.rgb * 2.0 * uTint.rgb;   // 128 is neutral, as on the PSX GPU
+  c = mix(min(c, vec3(1.0)), uFogColor, vFog);
+  finalColor = vec4(c, a);
 }
 )";
 
-static const char* BLIT_VS = R"(
-#version 330
+const char* kFxVs = R"(#version 330
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;
+in vec4 vertexColor;
 uniform mat4 mvp;
-out vec2 fragTexCoord;
+uniform vec2 uSnap;
+noperspective out vec2 vUv;
+noperspective out vec4 vCol;
 void main() {
-    fragTexCoord = vertexTexCoord;
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
+  vec4 clip = mvp * vec4(vertexPosition, 1.0);
+  if (uSnap.x > 0.0 && clip.w > 0.0) clip.xy = floor(clip.xy / clip.w * uSnap + 0.5) / uSnap * clip.w;
+  vUv = vertexTexCoord;
+  vCol = vertexColor;
+  gl_Position = clip;
 }
 )";
 
-static const char* BLIT_FS = R"(
-#version 330
-in vec2 fragTexCoord;
+const char* kFxFs = R"(#version 330
+noperspective in vec2 vUv;
+noperspective in vec4 vCol;
 uniform sampler2D texture0;
-uniform vec4 colDiffuse;
-uniform float crt;
 out vec4 finalColor;
 void main() {
-    vec3 col = texture(texture0, fragTexCoord).rgb * colDiffuse.rgb;
-    if (crt > 0.5) {
-        float scan = 0.82 + 0.18 * sin(fragTexCoord.y * 240.0 * 3.14159);
-        col *= scan;
-        float vig = smoothstep(0.95, 0.35, length(fragTexCoord - vec2(0.5)));
-        col *= mix(0.72, 1.0, vig);
-        col.r *= 1.04;
-        col.b *= 0.96;
-    }
-    finalColor = vec4(col, 1.0);
+  vec4 c = texture(texture0, vUv) * vCol;
+  if (c.a < 0.01) discard;
+  finalColor = c;
 }
 )";
 
-void Renderer::init(const RenderSettings& settings) {
-  settings_ = settings;
-  target_ = LoadRenderTexture(settings_.internalW, settings_.internalH);
-  SetTextureFilter(target_.texture, TEXTURE_FILTER_POINT);
-  scene_ = LoadShaderFromMemory(SCENE_VS, SCENE_FS);
-  blit_ = LoadShaderFromMemory(BLIT_VS, BLIT_FS);
-  locSnap_ = GetShaderLocation(scene_, "snap");
-  locSnapRes_ = GetShaderLocation(scene_, "snapRes");
-  locLight_ = GetShaderLocation(scene_, "lightDir");
-  locAmbient_ = GetShaderLocation(scene_, "ambient");
-  locFogNear_ = GetShaderLocation(scene_, "fogNear");
-  locFogFar_ = GetShaderLocation(scene_, "fogFar");
-  locFogColor_ = GetShaderLocation(scene_, "fogColor");
-  locCam_ = GetShaderLocation(scene_, "camPos");
-  locDither_ = GetShaderLocation(scene_, "ditherAmt");
-  locUnlit_ = GetShaderLocation(scene_, "unlit");
-  locCrt_ = GetShaderLocation(blit_, "crt");
-  white_ = makeWhiteTex();
-  material_ = LoadMaterialDefault();
-  material_.shader = scene_;
+const char* kQuadVs = R"(#version 330
+in vec3 vertexPosition;
+in vec2 vertexTexCoord;
+in vec4 vertexColor;
+uniform mat4 mvp;
+out vec2 vUv;
+out vec4 vCol;
+void main() {
+  vUv = vertexTexCoord;
+  vCol = vertexColor;
+  gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)";
+
+// The dither matrix and the truncation to 5 bits are the ones of the PSX GPU.
+const char* kPostFs = R"(#version 330
+in vec2 vUv;
+in vec4 vCol;
+uniform sampler2D texture0;
+uniform float uPsx;
+out vec4 finalColor;
+const float M[16] = float[16](-4., 0., -3., 1., 2., -2., 3., -1., -3., 1., -4., 0., 3., -1., 2., -2.);
+void main() {
+  vec3 c = texture(texture0, vUv).rgb;
+  if (uPsx > 0.5) {
+    ivec2 p = ivec2(gl_FragCoord.xy) & 3;
+    vec3 v = clamp(c * 255.0 + M[p.y * 4 + p.x], 0.0, 255.0);
+    c = floor(v / 8.0) / 31.0;
+  }
+  finalColor = vec4(c, 1.0);
+}
+)";
+
+const char* kOutFs = R"(#version 330
+in vec2 vUv;
+in vec4 vCol;
+uniform sampler2D texture0;
+uniform float uCrt;
+out vec4 finalColor;
+void main() {
+  vec2 uv = vUv;
+  if (uCrt > 0.5) {
+    vec2 q = uv * 2.0 - 1.0;
+    q *= 1.0 + vec2(0.022, 0.030) * (q.yx * q.yx);
+    uv = q * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { finalColor = vec4(0, 0, 0, 1); return; }
+    vec2 px = vec2(1.0 / 320.0, 0.0);
+    vec3 c = texture(texture0, uv).rgb;
+    c = c * 0.62 + 0.19 * (texture(texture0, uv + px * 0.6).rgb + texture(texture0, uv - px * 0.6).rgb);
+    float s = fract(uv.y * 240.0);
+    c *= 0.72 + 0.42 * sin(s * 3.14159);
+    float m = mod(gl_FragCoord.x, 3.0);
+    c *= vec3(m < 1.0 ? 1.08 : 0.93, m >= 1.0 && m < 2.0 ? 1.08 : 0.93, m >= 2.0 ? 1.08 : 0.93);
+    c *= 1.0 - 0.28 * dot(q * 0.7, q * 0.7);
+    finalColor = vec4(c * 1.12, 1.0);
+    return;
+  }
+  finalColor = vec4(texture(texture0, uv).rgb, 1.0);
+}
+)";
+
+}  // namespace
+
+void Renderer::init() {
+  scene_ = LoadRenderTexture(W, H);
+  frame_ = LoadRenderTexture(W, H);
+  SetTextureFilter(scene_.texture, TEXTURE_FILTER_POINT);
+  SetTextureFilter(frame_.texture, TEXTURE_FILTER_POINT);
+  SetTextureWrap(frame_.texture, TEXTURE_WRAP_CLAMP);
+  sh_ = LoadShaderFromMemory(kSceneVs, kSceneFs);
+  fx_ = LoadShaderFromMemory(kFxVs, kFxFs);
+  post_ = LoadShaderFromMemory(kQuadVs, kPostFs);
+  out_ = LoadShaderFromMemory(kQuadVs, kOutFs);
+  auto L = [&](const char* n) { return GetShaderLocation(sh_, n); };
+  loc_ = {L("uShade"),    L("uCut"),      L("uAmbient"), L("uLightPos"), L("uLightCol"), L("uFlashPos"),
+          L("uFlashCol"), L("uCutA"),     -1,            L("uFocus"),    L("uCam"),      L("uFog"),
+          L("uFogColor"), L("uSnap"),     L("uUvOffset"), L("uTint")};
+  fxSnap_ = GetShaderLocation(fx_, "uSnap");
+  postPsx_ = GetShaderLocation(post_, "uPsx");
+  outCrt_ = GetShaderLocation(out_, "uCrt");
+  Image w = GenImageColor(2, 2, WHITE);
+  white_ = LoadTextureFromImage(w);
+  UnloadImage(w);
+  mat_ = LoadMaterialDefault();
+  mat_.shader = sh_;
   ready_ = true;
 }
 
 void Renderer::shutdown() {
   if (!ready_) return;
-  UnloadRenderTexture(target_);
-  UnloadShader(scene_);
-  UnloadShader(blit_);
+  UnloadRenderTexture(scene_);
+  UnloadRenderTexture(frame_);
+  UnloadShader(fx_);
+  UnloadShader(post_);
+  UnloadShader(out_);
   UnloadTexture(white_);
-  material_.shader = Shader{};
-  UnloadMaterial(material_);
+  mat_.maps[MATERIAL_MAP_DIFFUSE].texture = Texture2D{};
+  UnloadMaterial(mat_);  // also releases the scene shader
   ready_ = false;
 }
 
-void Renderer::beginScene(const Camera3D& cam) {
-  BeginTextureMode(target_);
-  ClearBackground(settings_.clear);
+void Renderer::beginScene(const Camera3D& cam, Vector3 focus, const CutPlane& cut, const Atmosphere& atmo) {
+  cam_ = cam;
+  atmo_ = atmo;
+  queue_.clear();
+  BeginTextureMode(scene_);
+  ClearBackground(atmo.clear);
+  rlSetClipPlanes(0.08, 120.0);
   BeginMode3D(cam);
 
-  float snap = settings_.psx ? 1.0f : 0.0f;
-  float snapRes[2] = {settings_.internalW * 0.5f, settings_.internalH * 0.5f};
-  float light[3] = {settings_.lightDir.x, settings_.lightDir.y, settings_.lightDir.z};
-  float amb[3] = {settings_.ambient.x, settings_.ambient.y, settings_.ambient.z};
-  float fogC[3] = {settings_.fogColor.x, settings_.fogColor.y, settings_.fogColor.z};
-  float camP[3] = {cam.position.x, cam.position.y, cam.position.z};
-  float dither = settings_.psx ? 1.0f : 0.0f;
-  float unlit = 0.0f;
-  SetShaderValue(scene_, locSnap_, &snap, SHADER_UNIFORM_FLOAT);
-  SetShaderValue(scene_, locSnapRes_, snapRes, SHADER_UNIFORM_VEC2);
-  SetShaderValue(scene_, locLight_, light, SHADER_UNIFORM_VEC3);
-  SetShaderValue(scene_, locAmbient_, amb, SHADER_UNIFORM_VEC3);
-  SetShaderValue(scene_, locFogNear_, &settings_.fogNear, SHADER_UNIFORM_FLOAT);
-  SetShaderValue(scene_, locFogFar_, &settings_.fogFar, SHADER_UNIFORM_FLOAT);
-  SetShaderValue(scene_, locFogColor_, fogC, SHADER_UNIFORM_VEC3);
-  SetShaderValue(scene_, locCam_, camP, SHADER_UNIFORM_VEC3);
-  SetShaderValue(scene_, locDither_, &dither, SHADER_UNIFORM_FLOAT);
-  SetShaderValue(scene_, locUnlit_, &unlit, SHADER_UNIFORM_FLOAT);
+  float cutA[4] = {cut.southZ, cut.low, cut.amount, 0};
+  float snap[2] = {psx_ ? W * 0.5f : 0.0f, psx_ ? H * 0.5f : 0.0f};
+  float fog[2] = {atmo.fogNear, atmo.fogFar};
+  SetShaderValue(sh_, loc_.cutA, cutA, SHADER_UNIFORM_VEC4);
+  SetShaderValue(sh_, loc_.focus, &focus, SHADER_UNIFORM_VEC3);
+  SetShaderValue(sh_, loc_.cam, &cam.position, SHADER_UNIFORM_VEC3);
+  SetShaderValue(sh_, loc_.fog, fog, SHADER_UNIFORM_VEC2);
+  SetShaderValue(sh_, loc_.fogColor, &atmo.fogColor, SHADER_UNIFORM_VEC3);
+  SetShaderValue(sh_, loc_.snap, snap, SHADER_UNIFORM_VEC2);
+  SetShaderValue(sh_, loc_.ambient, &atmo.ambient, SHADER_UNIFORM_VEC3);
+  SetShaderValue(fx_, fxSnap_, snap, SHADER_UNIFORM_VEC2);
+
+  float fp[12] = {}, fc[9] = {};
+  std::sort(flashes_.begin(), flashes_.end(), [&](const PointLight& a, const PointLight& b) {
+    return Vector3DistanceSqr(a.pos, focus) < Vector3DistanceSqr(b.pos, focus);
+  });
+  for (size_t i = 0; i < flashes_.size() && i < 3; i++) {
+    const PointLight& l = flashes_[i];
+    float p[4] = {l.pos.x, l.pos.y, l.pos.z, l.radius}, c[3] = {l.color.x, l.color.y, l.color.z};
+    std::copy(p, p + 4, fp + i * 4);
+    std::copy(c, c + 3, fc + i * 3);
+  }
+  SetShaderValueV(sh_, loc_.fpos, fp, SHADER_UNIFORM_VEC4, 3);
+  SetShaderValueV(sh_, loc_.fcol, fc, SHADER_UNIFORM_VEC3, 3);
+  flashes_.clear();
+  lightObject(focus);
 }
 
-void Renderer::drawMeshXform(Mesh mesh, Texture2D tex, Matrix xform, Color tint, bool unlit) {
-  float u = unlit ? 1.0f : 0.0f;
-  SetShaderValue(scene_, locUnlit_, &u, SHADER_UNIFORM_FLOAT);
-  material_.maps[MATERIAL_MAP_DIFFUSE].texture = tex.id ? tex : white_;
-  material_.maps[MATERIAL_MAP_DIFFUSE].color = tint;
-  DrawMesh(mesh, material_, xform);
+void Renderer::lightObject(Vector3 pos) {
+  struct Pick {
+    const PointLight* l;
+    float w;
+  };
+  Pick best[4] = {};
+  for (const PointLight& l : lights_) {
+    float d = Vector3Distance(l.pos, pos);
+    if (d >= l.radius) continue;
+    float a = 1.0f - d / l.radius;
+    Pick p{&l, a * a * (l.color.x + l.color.y + l.color.z)};
+    for (Pick& b : best)
+      if (p.w > b.w) std::swap(p, b);
+  }
+  float lp[16] = {}, lc[12] = {};
+  for (int i = 0; i < 4; i++) {
+    if (!best[i].l) continue;
+    const PointLight& l = *best[i].l;
+    float p[4] = {l.pos.x, l.pos.y, l.pos.z, l.radius}, c[3] = {l.color.x, l.color.y, l.color.z};
+    std::copy(p, p + 4, lp + i * 4);
+    std::copy(c, c + 3, lc + i * 3);
+  }
+  SetShaderValueV(sh_, loc_.lpos, lp, SHADER_UNIFORM_VEC4, 4);
+  SetShaderValueV(sh_, loc_.lcol, lc, SHADER_UNIFORM_VEC3, 4);
 }
 
-void Renderer::drawEntity(const Entity& e) {
-  if (!e.visible || !e.hasMesh) return;
-  Matrix t = MatrixTranslate(e.position.x, e.position.y, e.position.z);
-  Matrix r = MatrixRotateXYZ(Vector3{e.pitch, e.yaw, e.roll});
-  Matrix s = MatrixScale(e.scale.x, e.scale.y, e.scale.z);
-  Matrix x = MatrixMultiply(MatrixMultiply(s, r), t);
-  drawMeshXform(e.mesh, e.texture, x, e.tint, e.unlit);
+void Renderer::setBlend(Blend b) {
+  rlDrawRenderBatchActive();
+  switch (b) {
+    case Blend::Opaque: rlSetBlendMode(RL_BLEND_ALPHA); break;
+    case Blend::Alpha: rlSetBlendMode(RL_BLEND_ALPHA); break;
+    case Blend::Additive: rlSetBlendMode(RL_BLEND_ADDITIVE); break;
+    case Blend::Subtract:
+      rlSetBlendFactors(RL_ZERO, RL_ONE_MINUS_SRC_ALPHA, RL_FUNC_ADD);
+      rlSetBlendMode(RL_BLEND_CUSTOM);
+      break;
+  }
+}
+
+void Renderer::draw(const Mesh& mesh, Texture2D tex, const Matrix& xform, const DrawParams& p) {
+  if (mesh.vertexCount == 0) return;
+  int shade = (int)p.shade, cut = (int)p.cut;
+  float tint[4] = {p.tint.r / 255.0f, p.tint.g / 255.0f, p.tint.b / 255.0f, p.tint.a / 255.0f};
+  SetShaderValue(sh_, loc_.shade, &shade, SHADER_UNIFORM_INT);
+  SetShaderValue(sh_, loc_.cut, &cut, SHADER_UNIFORM_INT);
+  SetShaderValue(sh_, loc_.uvo, &p.uvOffset, SHADER_UNIFORM_VEC2);
+  SetShaderValue(sh_, loc_.tint, tint, SHADER_UNIFORM_VEC4);
+  mat_.maps[MATERIAL_MAP_DIFFUSE].texture = tex.id ? tex : white_;
+  if (p.blend != Blend::Opaque) {
+    setBlend(p.blend);
+    rlDisableDepthMask();
+  }
+  if (p.doubleSided) rlDisableBackfaceCulling();
+  DrawMesh(mesh, mat_, xform);
+  if (p.doubleSided) rlEnableBackfaceCulling();
+  if (p.blend != Blend::Opaque) {
+    rlEnableDepthMask();
+    setBlend(Blend::Alpha);
+  }
+}
+
+void Renderer::sprite(Texture2D tex, Vector3 pos, Vector2 size, Color color, Blend blend, Rectangle src) {
+  Vector3 f = Vector3Normalize(cam_.target - cam_.position);
+  Vector3 r = Vector3Normalize(Vector3CrossProduct(f, cam_.up));
+  Vector3 u = Vector3CrossProduct(r, f);
+  r = r * (size.x * 0.5f);
+  u = u * (size.y * 0.5f);
+  Queued q;
+  q.tex = tex.id ? tex : white_;
+  q.p[0] = pos - r - u;
+  q.p[1] = pos + r - u;
+  q.p[2] = pos + r + u;
+  q.p[3] = pos - r + u;
+  q.uv[0] = {src.x, src.y + src.height};
+  q.uv[1] = {src.x + src.width, src.y + src.height};
+  q.uv[2] = {src.x + src.width, src.y};
+  q.uv[3] = {src.x, src.y};
+  for (Color& c : q.c) c = color;
+  q.blend = blend;
+  q.depth = Vector3DistanceSqr(pos, cam_.position);
+  queue_.push_back(q);
+}
+
+void Renderer::quad(Texture2D tex, const Vector3 p[4], const Color c[4], Blend blend) {
+  Queued q;
+  q.tex = tex.id ? tex : white_;
+  const Vector2 uv[4] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
+  for (int i = 0; i < 4; i++) {
+    q.p[i] = p[i];
+    q.c[i] = c[i];
+    q.uv[i] = uv[i];
+  }
+  q.blend = blend;
+  q.depth = Vector3DistanceSqr((p[0] + p[2]) * 0.5f, cam_.position);
+  queue_.push_back(q);
+}
+
+void Renderer::line(Vector3 a, Vector3 b, float width, Color color, Blend blend) {
+  Vector3 s = Vector3Normalize(Vector3CrossProduct(b - a, cam_.position - a)) * (width * 0.5f);
+  Vector3 p[4] = {a - s, b - s, b + s, a + s};
+  Color c[4] = {color, color, color, color};
+  quad(white_, p, c, blend);
 }
 
 void Renderer::endScene() {
+  std::stable_sort(queue_.begin(), queue_.end(), [](const Queued& a, const Queued& b) { return a.depth > b.depth; });
+  rlDrawRenderBatchActive();
+  rlDisableDepthMask();
+  rlDisableBackfaceCulling();
+  BeginShaderMode(fx_);
+  Blend cur = Blend::Alpha;
+  setBlend(cur);
+  for (const Queued& q : queue_) {
+    if (q.blend != cur) {
+      cur = q.blend;
+      setBlend(cur);
+    }
+    rlSetTexture(q.tex.id);
+    rlBegin(RL_QUADS);
+    for (int i = 0; i < 4; i++) {
+      rlColor4ub(q.c[i].r, q.c[i].g, q.c[i].b, q.c[i].a);
+      rlTexCoord2f(q.uv[i].x, q.uv[i].y);
+      rlVertex3f(q.p[i].x, q.p[i].y, q.p[i].z);
+    }
+    rlEnd();
+  }
+  rlSetTexture(0);
+  setBlend(Blend::Alpha);
+  EndShaderMode();
+  rlEnableBackfaceCulling();
+  rlEnableDepthMask();
   EndMode3D();
   EndTextureMode();
 }
 
-void Renderer::present() {
-  int sw = GetScreenWidth();
-  int sh = GetScreenHeight();
+void Renderer::beginHud() {
+  float psx = psx_ ? 1.0f : 0.0f;
+  SetShaderValue(post_, postPsx_, &psx, SHADER_UNIFORM_FLOAT);
+  BeginTextureMode(frame_);
   ClearBackground(BLACK);
-  float scale = std::min((float)sw / settings_.internalW, (float)sh / settings_.internalH);
-  // Integer scale when possible for crunchy pixels.
-  if (scale >= 1.0f) scale = std::floor(scale);
-  float dw = settings_.internalW * scale;
-  float dh = settings_.internalH * scale;
-  float dx = (sw - dw) * 0.5f;
-  float dy = (sh - dh) * 0.5f;
-  float crt = settings_.crt ? 1.0f : 0.0f;
-  SetShaderValue(blit_, locCrt_, &crt, SHADER_UNIFORM_FLOAT);
-  BeginShaderMode(blit_);
-  Rectangle src{0, 0, (float)target_.texture.width, -(float)target_.texture.height};
-  Rectangle dst{dx, dy, dw, dh};
-  DrawTexturePro(target_.texture, src, dst, Vector2{0, 0}, 0, WHITE);
+  BeginShaderMode(post_);
+  DrawTextureRec(scene_.texture, {0, 0, (float)W, -(float)H}, {0, 0}, WHITE);
   EndShaderMode();
 }
 
-Image Renderer::capturePresented() { return LoadImageFromScreen(); }
+void Renderer::endHud() { EndTextureMode(); }
+
+void Renderer::present() {
+  float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+  float k = std::min(sw / W, sh / H);
+  Rectangle dst{std::floor((sw - W * k) * 0.5f), std::floor((sh - H * k) * 0.5f), std::floor(W * k), std::floor(H * k)};
+  float crt = crt_ ? 1.0f : 0.0f;
+  SetShaderValue(out_, outCrt_, &crt, SHADER_UNIFORM_FLOAT);
+  SetTextureFilter(frame_.texture, crt_ ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
+  ClearBackground(BLACK);
+  BeginShaderMode(out_);
+  DrawTexturePro(frame_.texture, {0, 0, (float)W, -(float)H}, dst, {0, 0}, 0, WHITE);
+  EndShaderMode();
+}
+
+Vector2 Renderer::project(Vector3 w, bool* visible) const {
+  Vector3 f = Vector3Normalize(cam_.target - cam_.position);
+  if (visible) *visible = Vector3DotProduct(w - cam_.position, f) > 0.1f;
+  return GetWorldToScreenEx(w, cam_, W, H);
+}
+
+Image Renderer::captureInternal() const {
+  Image img = LoadImageFromTexture(frame_.texture);
+  ImageFlipVertical(&img);
+  ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8);
+  return img;
+}
 
 }  // namespace eng

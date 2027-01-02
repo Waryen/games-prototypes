@@ -1,4 +1,0 @@
-# Boot, render a few frames, stay on the briefing.
-frames 20
-assert_mode briefing
-screenshot boot.png

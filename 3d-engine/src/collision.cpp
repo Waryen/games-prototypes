@@ -1,171 +1,184 @@
-#include "engine/engine.hpp"
+#include "eng/collision.hpp"
 
 #include <algorithm>
-#include <limits>
 
 namespace eng {
 
-bool pointInAABB(Vector3 p, const AABB& box) {
-  return p.x >= box.min.x && p.x <= box.max.x && p.y >= box.min.y && p.y <= box.max.y && p.z >= box.min.z &&
-         p.z <= box.max.z;
-}
-
-bool segmentHitsAABB(Vector3 a, Vector3 b, const AABB& box) {
-  Vector3 d = vsub(b, a);
-  float tmin = 0.0f, tmax = 1.0f;
-  auto clip = [&](float p, float q) {
-    if (std::fabs(p) < 1e-8f) return q >= 0.0f;
-    float r = q / p;
-    if (p < 0.0f) {
-      if (r > tmax) return false;
-      if (r > tmin) tmin = r;
-    } else {
-      if (r < tmin) return false;
-      if (r < tmax) tmax = r;
-    }
-    return true;
-  };
-  if (!clip(-d.x, a.x - box.min.x)) return false;
-  if (!clip(d.x, box.max.x - a.x)) return false;
-  if (!clip(-d.y, a.y - box.min.y)) return false;
-  if (!clip(d.y, box.max.y - a.y)) return false;
-  if (!clip(-d.z, a.z - box.min.z)) return false;
-  if (!clip(d.z, box.max.z - a.z)) return false;
-  return tmax >= tmin;
-}
-
-bool lineOfSight(Vector3 a, Vector3 b, const std::vector<AABB>& boxes) {
-  for (const AABB& box : boxes) {
-    if (segmentHitsAABB(a, b, box)) return false;
+float Ramp::heightAt(float x, float z) const {
+  float t = 0;
+  switch (dir) {
+    case RampDir::PosX: t = (x - x0) / (x1 - x0); break;
+    case RampDir::NegX: t = (x1 - x) / (x1 - x0); break;
+    case RampDir::PosZ: t = (z - z0) / (z1 - z0); break;
+    case RampDir::NegZ: t = (z1 - z) / (z1 - z0); break;
   }
-  return true;
+  return mixf(y0, y1, saturate(t));
 }
 
-RayHit raycastAABBs(Vector3 origin, Vector3 dir, float maxDist, const std::vector<AABB>& boxes) {
-  Vector3 nd = vnorm(dir);
-  Vector3 end = vadd(origin, vscale(nd, maxDist));
-  RayHit best;
-  best.dist = maxDist;
-  for (int i = 0; i < (int)boxes.size(); i++) {
-    const AABB& box = boxes[i];
-    if (!segmentHitsAABB(origin, end, box)) continue;
-    // Approximate hit distance by walking the segment.
-    float lo = 0, hi = maxDist;
-    for (int k = 0; k < 12; k++) {
-      float mid = (lo + hi) * 0.5f;
-      Vector3 p = vadd(origin, vscale(nd, mid));
-      if (pointInAABB(p, box) || segmentHitsAABB(origin, p, box)) hi = mid;
-      else lo = mid;
-    }
-    if (hi < best.dist) {
-      best.hit = true;
-      best.dist = hi;
-      best.point = vadd(origin, vscale(nd, hi));
-      best.index = i;
-      Vector3 p = best.point;
-      float dx0 = std::fabs(p.x - box.min.x), dx1 = std::fabs(p.x - box.max.x);
-      float dy0 = std::fabs(p.y - box.min.y), dy1 = std::fabs(p.y - box.max.y);
-      float dz0 = std::fabs(p.z - box.min.z), dz1 = std::fabs(p.z - box.max.z);
-      float m = std::min({dx0, dx1, dy0, dy1, dz0, dz1});
-      if (m == dx0) best.normal = {-1, 0, 0};
-      else if (m == dx1) best.normal = {1, 0, 0};
-      else if (m == dy0) best.normal = {0, -1, 0};
-      else if (m == dy1) best.normal = {0, 1, 0};
-      else if (m == dz0) best.normal = {0, 0, -1};
-      else best.normal = {0, 0, 1};
-    }
-  }
-  return best;
+void CollisionWorld::reset(float w, float d) {
+  cols_ = (int)w;
+  rows_ = (int)d;
+  solids_.clear();
+  ramps_.clear();
+  stamp_.clear();
+  ground_.assign(cols_ * rows_, 0);
+  grid_.assign(cols_ * rows_, {});
 }
 
-bool inVisionCone(Vector3 origin, float yaw, Vector3 target, float range, float halfFov) {
-  float dx = target.x - origin.x;
-  float dz = target.z - origin.z;
-  float dist = std::sqrt(dx * dx + dz * dz);
-  if (dist > range) return false;
-  if (dist < 1e-4f) return true;
-  float ang = std::atan2(dx, dz);
-  return std::fabs(wrapAngle(ang - yaw)) <= halfFov;
+int CollisionWorld::add(const Solid& s) {
+  int id = (int)solids_.size();
+  solids_.push_back(s);
+  stamp_.push_back(0);
+  int x0 = std::max(0, (int)std::floor(s.box.min.x)), x1 = std::min(cols_ - 1, (int)std::floor(s.box.max.x));
+  int z0 = std::max(0, (int)std::floor(s.box.min.z)), z1 = std::min(rows_ - 1, (int)std::floor(s.box.max.z));
+  for (int z = z0; z <= z1; z++)
+    for (int x = x0; x <= x1; x++) grid_[z * cols_ + x].push_back(id);
+  return id;
 }
 
-WallNear nearestWall(Vector3 p, const std::vector<AABB>& boxes) {
-  WallNear best;
-  for (int i = 0; i < (int)boxes.size(); i++) {
-    const AABB& box = boxes[i];
-    if (p.y + 0.2f < box.min.y || p.y > box.max.y) continue;
-    float cx = clampf(p.x, box.min.x, box.max.x);
-    float cz = clampf(p.z, box.min.z, box.max.z);
-    float dx = p.x - cx;
-    float dz = p.z - cz;
-    float dist = std::sqrt(dx * dx + dz * dz);
-    if (dist < best.dist) {
-      best.dist = dist;
-      best.index = i;
-      if (dist > 1e-5f) {
-        best.normal = {dx / dist, 0, dz / dist};
-      } else {
-        best.normal = {0, 0, 1};
+void CollisionWorld::query(float x0, float z0, float x1, float z1, std::vector<int>& out) const {
+  out.clear();
+  tick_++;
+  int cx0 = std::max(0, (int)std::floor(x0)), cx1 = std::min(cols_ - 1, (int)std::floor(x1));
+  int cz0 = std::max(0, (int)std::floor(z0)), cz1 = std::min(rows_ - 1, (int)std::floor(z1));
+  for (int z = cz0; z <= cz1; z++)
+    for (int x = cx0; x <= cx1; x++)
+      for (int id : grid_[z * cols_ + x])
+        if (stamp_[id] != tick_) {
+          stamp_[id] = tick_;
+          if (solids_[id].enabled) out.push_back(id);
+        }
+}
+
+Vector3 CollisionWorld::move(Vector3 p, Vector3 delta, float r, float h, float step) const {
+  static thread_local std::vector<int> near;
+  float len = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+  int n = std::max(1, (int)std::ceil(len / (r * 0.5f)));
+  for (int k = 0; k < n; k++) {
+    p.x += delta.x / n;
+    p.z += delta.z / n;
+    for (int it = 0; it < 3; it++) {
+      bool any = false;
+      query(p.x - r, p.z - r, p.x + r, p.z + r, near);
+      for (int id : near) {
+        const Solid& s = solids_[id];
+        if (!(s.flags & SolidMove) || s.box.max.y <= p.y + step || s.box.min.y >= p.y + h) continue;
+        float nx = clampf(p.x, s.box.min.x, s.box.max.x), nz = clampf(p.z, s.box.min.z, s.box.max.z);
+        float dx = p.x - nx, dz = p.z - nz;
+        float d2 = dx * dx + dz * dz;
+        if (d2 >= r * r - 1e-7f) continue;
+        any = true;
+        if (d2 > 1e-8f) {
+          float d = std::sqrt(d2);
+          p.x = nx + dx / d * r;
+          p.z = nz + dz / d * r;
+        } else {  // centre inside: leave through the closest side
+          float l = p.x - s.box.min.x, rr = s.box.max.x - p.x, f = p.z - s.box.min.z, b = s.box.max.z - p.z;
+          float m = std::min({l, rr, f, b});
+          if (m == l) p.x = s.box.min.x - r;
+          else if (m == rr) p.x = s.box.max.x + r;
+          else if (m == f) p.z = s.box.min.z - r;
+          else p.z = s.box.max.z + r;
+        }
       }
+      if (!any) break;
     }
   }
-  return best;
-}
-
-Vector3 resolveCapsuleAABBs(Vector3 pos, float radius, float height, const std::vector<AABB>& boxes, int iterations) {
-  Vector3 p = pos;
-  for (int n = 0; n < iterations; n++) {
-    for (const AABB& box : boxes) {
-      float capMinY = p.y + 0.05f;
-      float capMaxY = p.y + height;
-      if (capMaxY < box.min.y || capMinY > box.max.y) continue;
-      float cx = clampf(p.x, box.min.x, box.max.x);
-      float cz = clampf(p.z, box.min.z, box.max.z);
-      float dx = p.x - cx;
-      float dz = p.z - cz;
-      float distSq = dx * dx + dz * dz;
-      if (distSq >= radius * radius) continue;
-      if (distSq < 1e-8f) {
-        float left = p.x - box.min.x;
-        float right = box.max.x - p.x;
-        float top = p.z - box.min.z;
-        float bot = box.max.z - p.z;
-        float m = std::min({left, right, top, bot});
-        if (m == left) p.x = box.min.x - radius;
-        else if (m == right) p.x = box.max.x + radius;
-        else if (m == top) p.z = box.min.z - radius;
-        else p.z = box.max.z + radius;
-      } else {
-        float dist = std::sqrt(distSq);
-        float push = (radius - dist) / dist;
-        p.x += dx * push;
-        p.z += dz * push;
-      }
-    }
-  }
+  p.x = clampf(p.x, r, cols_ - r);
+  p.z = clampf(p.z, r, rows_ - r);
   return p;
 }
 
-float groundHeight(float x, float z, float feetY, const std::vector<AABB>& platforms, float maxStep) {
-  float best = 0.0f;
-  for (const AABB& box : platforms) {
-    if (x < box.min.x - 0.05f || x > box.max.x + 0.05f || z < box.min.z - 0.05f || z > box.max.z + 0.05f) continue;
-    float top = box.max.y;
-    if (top <= feetY + maxStep && top >= best) best = top;
+bool CollisionWorld::blocked(Vector3 p, float r, float h, uint32_t flags, uint32_t ignore) const {
+  static thread_local std::vector<int> near;
+  query(p.x - r, p.z - r, p.x + r, p.z + r, near);
+  for (int id : near) {
+    const Solid& s = solids_[id];
+    if (!(s.flags & flags) || (s.flags & ignore)) continue;
+    if (s.box.max.y <= p.y + 0.02f || s.box.min.y >= p.y + h) continue;
+    float dx = p.x - clampf(p.x, s.box.min.x, s.box.max.x), dz = p.z - clampf(p.z, s.box.min.z, s.box.max.z);
+    if (dx * dx + dz * dz < r * r - 1e-6f) return true;
+  }
+  return false;
+}
+
+Floor CollisionWorld::floorAt(float x, float z, float maxY) const {
+  Floor f;
+  int cx = std::clamp((int)x, 0, cols_ - 1), cz = std::clamp((int)z, 0, rows_ - 1);
+  f.material = ground_[cz * cols_ + cx];
+  for (const Ramp& r : ramps_)
+    if (r.contains(x, z)) {
+      float y = r.heightAt(x, z);
+      if (y <= maxY && y >= f.y) f = {y, r.material};
+    }
+  for (int id : grid_[cz * cols_ + cx]) {
+    const Solid& s = solids_[id];
+    if (!s.enabled || !(s.flags & SolidFloor)) continue;
+    if (x < s.box.min.x || x > s.box.max.x || z < s.box.min.z || z > s.box.max.z) continue;
+    if (s.box.max.y <= maxY && s.box.max.y > f.y) f = {s.box.max.y, s.material};
+  }
+  return f;
+}
+
+void CollisionWorld::floorsAt(float x, float z, std::vector<Floor>& out) const {
+  out.clear();
+  int cx = std::clamp((int)x, 0, cols_ - 1), cz = std::clamp((int)z, 0, rows_ - 1);
+  out.push_back({0.0f, ground_[cz * cols_ + cx]});
+  for (const Ramp& r : ramps_)
+    if (r.contains(x, z)) out.push_back({r.heightAt(x, z), r.material});
+  for (int id : grid_[cz * cols_ + cx]) {
+    const Solid& s = solids_[id];
+    if ((s.flags & SolidFloor) && x >= s.box.min.x && x <= s.box.max.x && z >= s.box.min.z && z <= s.box.max.z)
+      out.push_back({s.box.max.y, s.material});
+  }
+  std::sort(out.begin(), out.end(), [](const Floor& a, const Floor& b) { return a.y < b.y; });
+  out.erase(std::unique(out.begin(), out.end(), [](const Floor& a, const Floor& b) { return std::fabs(a.y - b.y) < 0.1f; }),
+            out.end());
+}
+
+RayHit CollisionWorld::raycast(Vector3 a, Vector3 b, uint32_t flags) const {
+  RayHit best;
+  best.point = b;
+  Vector3 d = b - a;
+  static thread_local std::vector<int> near;
+  query(std::min(a.x, b.x), std::min(a.z, b.z), std::max(a.x, b.x), std::max(a.z, b.z), near);
+  for (int id : near) {
+    const Solid& s = solids_[id];
+    if (!(s.flags & flags)) continue;
+    float t0 = 0, t1 = best.t;
+    int axis = -1;
+    const float o[3] = {a.x, a.y, a.z}, v[3] = {d.x, d.y, d.z};
+    const float lo[3] = {s.box.min.x, s.box.min.y, s.box.min.z}, hi[3] = {s.box.max.x, s.box.max.y, s.box.max.z};
+    bool ok = true;
+    for (int i = 0; i < 3 && ok; i++) {
+      if (std::fabs(v[i]) < 1e-8f) {
+        ok = o[i] > lo[i] && o[i] < hi[i];
+        continue;
+      }
+      float e = (lo[i] - o[i]) / v[i], x = (hi[i] - o[i]) / v[i];
+      if (e > x) std::swap(e, x);
+      if (e > t0) t0 = e, axis = i;
+      t1 = std::min(t1, x);
+      ok = t0 < t1;
+    }
+    if (!ok || t0 >= best.t) continue;
+    best.hit = true;
+    best.t = t0;
+    best.solid = id;
+    best.point = a + d * t0;
+    best.normal = {0, 0, 0};
+    if (axis == 0) best.normal.x = d.x > 0 ? -1.0f : 1.0f;
+    if (axis == 1) best.normal.y = d.y > 0 ? -1.0f : 1.0f;
+    if (axis == 2) best.normal.z = d.z > 0 ? -1.0f : 1.0f;
   }
   return best;
 }
 
-bool ceilingBlocks(Vector3 pos, float radius, float height, const std::vector<AABB>& ceilings) {
-  Vector3 head{pos.x, pos.y + height, pos.z};
-  for (const AABB& box : ceilings) {
-    float cx = clampf(head.x, box.min.x, box.max.x);
-    float cz = clampf(head.z, box.min.z, box.max.z);
-    float dx = head.x - cx;
-    float dz = head.z - cz;
-    if (dx * dx + dz * dz > radius * radius) continue;
-    if (head.y > box.min.y && pos.y < box.max.y) return true;
-  }
-  return false;
+bool inCone(Vector3 eye, float yaw, Vector3 t, float range, float half) {
+  float d = distXZ(eye, t);
+  if (d > range) return false;
+  if (d < 0.05f) return true;
+  return std::fabs(wrapAngle(yawTo(eye, t) - yaw)) <= half;
 }
 
 }  // namespace eng

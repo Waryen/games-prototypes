@@ -1,152 +1,144 @@
-#include "engine/engine.hpp"
+#include "eng/nav.hpp"
 
 #include <algorithm>
 #include <queue>
 
 namespace eng {
 
-void NavGrid::build(float originX, float originZ, int cols, int rows, float cell, const std::vector<AABB>& blockers,
-                    float agentRadius) {
-  originX_ = originX;
-  originZ_ = originZ;
-  cols_ = cols;
-  rows_ = rows;
+void NavGrid::build(const CollisionWorld& w, float cell, float radius, float height) {
   cell_ = cell;
-  blocked_.assign(cols * rows, 0);
-  for (int r = 0; r < rows; r++) {
-    for (int c = 0; c < cols; c++) {
-      Vector3 p = cellCenter(c, r);
-      bool block = false;
-      for (const AABB& box : blockers) {
-        if (box.max.y < 0.4f) continue;
-        float cx = clampf(p.x, box.min.x, box.max.x);
-        float cz = clampf(p.z, box.min.z, box.max.z);
-        float dx = p.x - cx, dz = p.z - cz;
-        if (dx * dx + dz * dz < agentRadius * agentRadius) {
-          block = true;
-          break;
-        }
+  cols_ = (int)(w.width() / cell);
+  rows_ = (int)(w.depth() / cell);
+  height_.assign(cols_ * rows_ * kLayers, -1.0f);
+  std::vector<Floor> floors;
+  for (int z = 0; z < rows_; z++)
+    for (int x = 0; x < cols_; x++) {
+      float px = (x + 0.5f) * cell, pz = (z + 0.5f) * cell;
+      w.floorsAt(px, pz, floors);
+      int l = 0;
+      for (size_t i = 0; i < floors.size() && l < kLayers; i++) {
+        float y = floors[i].y;
+        if (i + 1 < floors.size() && floors[i + 1].y - y < height) continue;  // no headroom
+        if (w.blocked({px, y + 0.42f, pz}, radius, height - 0.42f, SolidMove, SolidDoor)) continue;
+        height_[id(x, z, l++)] = y;
       }
-      blocked_[r * cols + c] = block ? 1 : 0;
     }
+}
+
+Vector3 NavGrid::posOf(int n) const {
+  int c = n / kLayers;
+  return {(c % cols_ + 0.5f) * cell_, height_[n], (c / cols_ + 0.5f) * cell_};
+}
+
+int NavGrid::nearest(Vector3 p, float maxDist) const {
+  int cx = (int)(p.x / cell_), cz = (int)(p.z / cell_), r = (int)std::ceil(maxDist / cell_);
+  int best = -1;
+  float bd = 1e9f;
+  for (int z = std::max(0, cz - r); z <= std::min(rows_ - 1, cz + r); z++)
+    for (int x = std::max(0, cx - r); x <= std::min(cols_ - 1, cx + r); x++)
+      for (int l = 0; l < kLayers; l++) {
+        int n = id(x, z, l);
+        if (height_[n] < 0) continue;
+        Vector3 q = posOf(n);
+        float d = distXZ(p, q) + std::fabs(p.y - q.y) * 2.0f;
+        if (d < bd) bd = d, best = n;
+      }
+  return bd <= maxDist * 1.5f + 0.5f ? best : -1;
+}
+
+Vector3 NavGrid::snap(Vector3 p) const {
+  int n = nearest(p, 3.0f);
+  return n < 0 ? p : posOf(n);
+}
+
+Vector3 NavGrid::randomNear(Vector3 p, float minR, float maxR, Rng& rng) const {
+  for (int i = 0; i < 24; i++) {
+    float a = rng.range(-kPi, kPi), r = rng.range(minR, maxR);
+    int n = nearest({p.x + std::sin(a) * r, p.y, p.z + std::cos(a) * r}, 0.5f);
+    if (n >= 0) return posOf(n);
   }
+  return snap(p);
 }
 
-bool NavGrid::walkable(int c, int r) const {
-  if (c < 0 || r < 0 || c >= cols_ || r >= rows_) return false;
-  return blocked_[r * cols_ + c] == 0;
-}
-
-bool NavGrid::worldToCell(float x, float z, int& c, int& r) const {
-  c = (int)std::floor((x - originX_) / cell_);
-  r = (int)std::floor((z - originZ_) / cell_);
-  return c >= 0 && r >= 0 && c < cols_ && r < rows_;
-}
-
-Vector3 NavGrid::cellCenter(int c, int r) const {
-  return Vector3{originX_ + (c + 0.5f) * cell_, 0, originZ_ + (r + 0.5f) * cell_};
+// Walks the segment cell by cell, following the floor height.
+bool NavGrid::straight(int a, int b) const {
+  Vector3 p = posOf(a), q = posOf(b);
+  float len = distXZ(p, q);
+  int n = (int)std::ceil(len / (cell_ * 0.4f));
+  float y = p.y;
+  for (int i = 1; i <= n; i++) {
+    float t = (float)i / n;
+    int cx = (int)(mixf(p.x, q.x, t) / cell_), cz = (int)(mixf(p.z, q.z, t) / cell_);
+    bool ok = false;
+    for (int l = 0; l < kLayers && !ok; l++) {
+      float h = height_[id(cx, cz, l)];
+      if (h >= 0 && std::fabs(h - y) < 0.45f) ok = true, y = h;
+    }
+    if (!ok) return false;
+  }
+  return std::fabs(y - q.y) < 0.45f;
 }
 
 std::vector<Vector3> NavGrid::findPath(Vector3 from, Vector3 to) const {
-  std::vector<Vector3> path;
-  int sc, sr, gc, gr;
-  if (!worldToCell(from.x, from.z, sc, sr) || !worldToCell(to.x, to.z, gc, gr)) {
-    path.push_back(to);
-    return path;
-  }
-  if (!walkable(sc, sr)) {
-    // Snap start to nearest walkable.
-    float best = 1e9f;
-    int bc = sc, br = sr;
-    for (int r = 0; r < rows_; r++)
-      for (int c = 0; c < cols_; c++)
-        if (walkable(c, r)) {
-          float d = dist2xz(from.x, from.z, cellCenter(c, r).x, cellCenter(c, r).z);
-          if (d < best) {
-            best = d;
-            bc = c;
-            br = r;
-          }
-        }
-    sc = bc;
-    sr = br;
-  }
-  if (!walkable(gc, gr)) {
-    float best = 1e9f;
-    int bc = gc, br = gr;
-    for (int r = 0; r < rows_; r++)
-      for (int c = 0; c < cols_; c++)
-        if (walkable(c, r)) {
-          float d = dist2xz(to.x, to.z, cellCenter(c, r).x, cellCenter(c, r).z);
-          if (d < best) {
-            best = d;
-            bc = c;
-            br = r;
-          }
-        }
-    gc = bc;
-    gr = br;
-  }
-
-  const int N = cols_ * rows_;
-  std::vector<float> gScore(N, 1e9f);
-  std::vector<int> came(N, -1);
-  std::vector<uint8_t> closed(N, 0);
-  auto idx = [&](int c, int r) { return r * cols_ + c; };
-  auto heur = [&](int c, int r) {
-    return std::fabs((float)(c - gc)) + std::fabs((float)(r - gr));
+  int s = nearest(from, 1.5f), g = nearest(to, 2.5f);
+  if (s < 0 || g < 0) return {};
+  if (s == g) return {posOf(g)};
+  static thread_local std::vector<float> cost;
+  static thread_local std::vector<int> prev;
+  cost.assign(height_.size(), 1e9f);
+  prev.assign(height_.size(), -1);
+  Vector3 gp = posOf(g);
+  auto h = [&](int n) {
+    Vector3 p = posOf(n);
+    float dx = std::fabs(p.x - gp.x), dz = std::fabs(p.z - gp.z);
+    return std::max(dx, dz) + 0.414f * std::min(dx, dz);
   };
-
-  using Node = std::pair<float, int>;
-  std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
-  int start = idx(sc, sr);
-  gScore[start] = 0;
-  open.push({heur(sc, sr), start});
-
-  const int dirs[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
-  bool found = false;
+  using Item = std::pair<float, int>;
+  std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+  cost[s] = 0;
+  open.push({h(s), s});
   while (!open.empty()) {
-    int cur = open.top().second;
+    auto [f, n] = open.top();
     open.pop();
-    if (closed[cur]) continue;
-    closed[cur] = 1;
-    int cc = cur % cols_, cr = cur / cols_;
-    if (cc == gc && cr == gr) {
-      found = true;
-      break;
-    }
-    for (auto& d : dirs) {
-      int nc = cc + d[0], nr = cr + d[1];
-      if (!walkable(nc, nr)) continue;
-      if (d[0] != 0 && d[1] != 0 && (!walkable(cc + d[0], cr) || !walkable(cc, cr + d[1]))) continue;
-      int ni = idx(nc, nr);
-      float step = (d[0] != 0 && d[1] != 0) ? 1.414f : 1.0f;
-      float ng = gScore[cur] + step;
-      if (ng < gScore[ni]) {
-        gScore[ni] = ng;
-        came[ni] = cur;
-        open.push({ng + heur(nc, nr), ni});
+    if (n == g) break;
+    if (f > cost[n] + h(n) + 1e-3f) continue;
+    int c = n / kLayers, cx = c % cols_, cz = c / cols_;
+    float y = height_[n];
+    auto link = [&](int x, int z) {
+      if (x < 0 || z < 0 || x >= cols_ || z >= rows_) return -1;
+      for (int l = 0; l < kLayers; l++) {
+        float hh = height_[id(x, z, l)];
+        if (hh >= 0 && std::fabs(hh - y) < 0.45f) return id(x, z, l);
       }
-    }
+      return -1;
+    };
+    for (int dz = -1; dz <= 1; dz++)
+      for (int dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        int m = link(cx + dx, cz + dz);
+        if (m < 0) continue;
+        if (dx && dz && (link(cx + dx, cz) < 0 || link(cx, cz + dz) < 0)) continue;
+        float nc = cost[n] + cell_ * (dx && dz ? 1.414f : 1.0f);
+        if (nc < cost[m] - 1e-4f) {
+          cost[m] = nc;
+          prev[m] = n;
+          open.push({nc + h(m), m});
+        }
+      }
   }
-
-  if (!found) {
-    path.push_back(to);
-    return path;
+  if (prev[g] < 0) return {};
+  std::vector<int> raw;
+  for (int n = g; n >= 0; n = prev[n]) raw.push_back(n);
+  std::reverse(raw.begin(), raw.end());
+  std::vector<Vector3> out;
+  size_t i = 0;
+  while (i + 1 < raw.size()) {
+    size_t j = std::min(raw.size() - 1, i + 40);
+    while (j > i + 1 && !straight(raw[i], raw[j])) j--;
+    out.push_back(posOf(raw[j]));
+    i = j;
   }
-  std::vector<int> rev;
-  int cur = idx(gc, gr);
-  while (cur != -1) {
-    rev.push_back(cur);
-    cur = came[cur];
-  }
-  std::reverse(rev.begin(), rev.end());
-  for (int i = 1; i < (int)rev.size(); i++) {
-    int c = rev[i] % cols_, r = rev[i] / cols_;
-    path.push_back(cellCenter(c, r));
-  }
-  if (path.empty() || distxz(path.back().x, path.back().z, to.x, to.z) > 0.2f) path.push_back(to);
-  return path;
+  return out;
 }
 
 }  // namespace eng

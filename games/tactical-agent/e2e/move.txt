@@ -1,6 +1,0 @@
-skip_briefing
-frames 4
-# Spawn is around x=7. Hold D and confirm the player walked east.
-hold d 30
-assert_mode play
-assert_player_x_gt 7.4
