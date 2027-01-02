@@ -92,11 +92,13 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
 
-Options de l'exe : `--fullscreen`, `--crt`, `--no-audio`, `--level fichier.lvl` (jouer un niveau modifié sans recompiler), `--export-audio dossier` (écrire tous les sons en WAV), `--test-script` et `--out` (voir ci-dessous).
+**iPhone et iPad** : voir [`ios/README.md`](ios/README.md).
+
+Options de l'exe : `--fullscreen`, `--crt`, `--no-audio`, `--touch` et `--size LxH` (essayer les commandes tactiles sur PC), `--level fichier.lvl` (jouer un niveau modifié sans recompiler), `--export-audio dossier` (écrire tous les sons en WAV), `--test-script` et `--out` (voir ci-dessous).
 
 ## Tests
 
-Il n'y a que des tests de bout en bout : douze scripts pilotent le vrai exécutable par clavier virtuel, dont une mission complète jouée contre les vrais gardes. Voir [`e2e/README.md`](e2e/README.md).
+Il n'y a que des tests de bout en bout : treize scripts pilotent le vrai exécutable par clavier et doigts virtuels, dont une mission complète jouée contre les vrais gardes. Voir [`e2e/README.md`](e2e/README.md).
 
 ```sh
 ctest --test-dir build --output-on-failure              # Linux

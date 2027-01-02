@@ -27,6 +27,10 @@ build\bin\tactical-agent.exe
 
 CMake télécharge raylib 6.2 au premier lancement. Les autres plateformes, les commandes du jeu et les tests sont décrits dans le [README du jeu](games/tactical-agent/README.md).
 
+## iPhone et iPad
+
+La version iOS, ses commandes tactiles et sa compilation avec Xcode sont décrites dans [`games/tactical-agent/ios/`](games/tactical-agent/ios/README.md).
+
 ## Lancer l'ancien prototype JavaScript
 
 ```sh

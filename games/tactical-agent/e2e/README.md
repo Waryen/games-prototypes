@@ -22,6 +22,7 @@ Le jeu lit des entrées virtuelles, avance au pas fixe de 1/60 s, vérifie son �
 | `10_menus` | Pause, CRT, recommencer, retour au titre |
 | `11_full_mission` | La mission entière au clavier, contre les vrais gardes, sans alerte |
 | `12_routes` | La passerelle et les conduits mènent bien à la charge |
+| `13_touch` | Écran tactile : menus au doigt, stick, boutons, regard, désamorçage |
 
 ## Lancer
 
@@ -31,6 +32,8 @@ Le jeu lit des entrées virtuelles, avance au pas fixe de 1/60 s, vérifie son �
 cmake -S . -B build -DE2E_XVFB=OFF && cmake --build build
 xvfb-run -a -s "-screen 0 1280x960x24" ctest --test-dir build --output-on-failure -j4
 ```
+
+Sous iOS, les mêmes scripts tournent dans le simulateur démarré : voir [`../ios/README.md`](../ios/README.md).
 
 ## Langage
 
@@ -47,5 +50,9 @@ xvfb-run -a -s "-screen 0 1280x960x24" ctest --test-dir build --output-on-failur
 | `screenshot NOM`, `print CLÉ` | Écrire une capture, afficher une valeur |
 | `play`, `teleport X Z ANGLE`, `noguards`, `invincible`, `timeleft S` | Mise en place d'une situation |
 | `guard NOM X Z ANGLE [freeze]` | Placer un garde, éventuellement immobile |
+| `touch on`, `tap X Y` | Activer l'écran tactile, toucher un point de l'image 320x240 |
+| `tapbutton NOM`, `holdbutton NOM S` | Toucher ou maintenir un bouton (`fire`, `use`, `crouch`, `knock`, `view`, `ration`, `box`, `pause`) |
+| `stick DX DY S`, `drag DX DY S` | Pousser le stick (-1 à 1), glisser un doigt |
+| `screen NOM` | Capture de la fenêtre entière, boutons compris |
 
-Clés : `mode`, `phase`, `stance`, `room`, `x`, `y`, `z`, `health`, `ammo`, `rations`, `card`, `suppressor`, `box`, `wall`, `firstperson`, `disarm`, `counter`, `timeleft`, `page`, `alerts`, `kills`, `shots`, `continues`, `crt`, `guards`, puis `<garde>.state|sees|suspicion|x|y|z|dist` et `<caméra>.yaw|sees|suspicion|alive`.
+Clés : `mode`, `phase`, `stance`, `room`, `x`, `y`, `z`, `yaw`, `health`, `ammo`, `rations`, `card`, `suppressor`, `box`, `wall`, `firstperson`, `disarm`, `counter`, `timeleft`, `page`, `alerts`, `kills`, `shots`, `continues`, `crt`, `guards`, puis `<garde>.state|sees|suspicion|x|y|z|dist` et `<caméra>.yaw|sees|suspicion|alive`.

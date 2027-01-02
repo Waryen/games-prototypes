@@ -129,6 +129,14 @@ Trois cadrages (`CameraShot`) : `overheadShot` (vue haute), `firstPersonShot`, `
 
 `bind(action, touches, boutonManette)` associe des entrées à des actions entières. `poll()` une fois par image, `endStep()` à la fin de chaque pas de simulation : une pression n'est ainsi ni perdue ni vue deux fois. `setVirtual(true)` et `setKey` remplacent le clavier, pour les tests.
 
+### `touch.hpp` : écran tactile
+
+`TouchControls` affiche un stick et des boutons liés aux actions de `Input` : le jeu lit le clavier, la manette et les doigts de la même façon. Un doigt posé ailleurs fait tourner le regard (`Input::lookDelta`) ou, s'il est bref, donne un `takeTap` pour les menus. `safeArea()` et `pointScale()` aident à placer les boutons, `Renderer::toInternal` convertit un point de l'écran vers l'image 320x240.
+
+### `platform/ios` : iPhone et iPad
+
+raylib n'a pas de version iOS : ce dossier compile ses sources, non modifiées, avec une couche UIKit et OpenGL ES 3. Le jeu fournit `extern "C" int engineMain(int, char**)` à la place de `main` et garde sa boucle bloquante. `IsWindowFocused()` est faux pendant une image après un passage en arrière-plan, pour se mettre en pause.
+
 ### `scene.hpp` : entités et boucle
 
 `Scene` garde des `Entity` (maillage, position, paramètres, fonction `update`), les anime et n'affiche que celles à portée. `FixedLoop` découpe le temps réel en pas fixes.
