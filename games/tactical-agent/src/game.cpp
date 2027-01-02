@@ -553,11 +553,16 @@ void Game::updatePlayer(float dt) {
     float into = mx * -wall.normal.x + mz * -wall.normal.z;
     if (into > 0.35f) {
       p.hugging = true;
+      p.hugNormal = wall.normal;
+      float tx = -wall.normal.z;
+      float tz = wall.normal.x;
+      float along = mx * tx + mz * tz;
+      p.peek = lerpf(p.peek, clampf(along, -1.0f, 1.0f) * 0.9f, 1.0f - std::exp(-10.0f * dt));
       mx *= 0.42f;
       mz *= 0.42f;
-      // Peek: allow slight strafe along the wall.
     }
   }
+  if (!p.hugging) p.peek = lerpf(p.peek, 0.0f, 1.0f - std::exp(-8.0f * dt));
 
   if (p.firstPerson) {
     Vector2 look = input_.lookAxis();
@@ -811,7 +816,12 @@ void Game::update(float dt) {
   if (player_.firstPerson) {
     camera_.firstPerson({player_.pos.x, eyeHeight(), player_.pos.z}, player_.yaw, player_.pitch);
   } else {
-    camera_.followHigh(player_.pos, dt);
+    Vector3 focus = player_.pos;
+    if (player_.hugging || std::fabs(player_.peek) > 0.02f) {
+      focus.x += -player_.hugNormal.z * player_.peek;
+      focus.z += player_.hugNormal.x * player_.peek;
+    }
+    camera_.followHigh(focus, dt);
   }
 }
 

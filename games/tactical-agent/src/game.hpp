@@ -24,6 +24,8 @@ struct Player {
   bool suppressor = false;
   Stance stance = Stance::Stand;
   bool hugging = false;
+  Vector3 hugNormal{0, 0, 1};
+  float peek = 0;
   bool aiming = false;
   bool firstPerson = false;
   float fireCd = 0;
